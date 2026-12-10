@@ -23,7 +23,15 @@ python eval/run_eval.py                              # bộ dev, model trong .en
 python eval/run_eval.py --model openai/<tên model>   # so sánh model
 python eval/run_eval.py --no-repair                  # ablation: tắt tự sửa lỗi
 python eval/run_eval.py --save --notes "baseline v0" # ghi vào app.eval_runs
+python eval/run_eval.py --self-check                 # gold_sql làm dự đoán, không gọi LLM: phải đạt 100%
 ```
+
+Chạy `--self-check` mỗi khi thêm câu vào bộ câu hỏi hoặc sửa `matching.py`: nếu không đạt 100% thì
+`gold_sql` hoặc bộ chấm đang sai, chưa phải lỗi của AI.
+
+Kết quả in theo mức độ khó và theo `tags`. Trong file `eval/results/*.json`, mỗi câu không đúng
+(kể cả câu thừa cột) có thêm `gold_sql` và `llm_calls`: prompt gửi đi và phản hồi thô của LLM ở
+từng lượt gọi (sinh SQL, rồi các lượt tự sửa nếu có). Dùng để phân tích lỗi ở tuần 7.
 
 Kết quả chi tiết lưu trong `eval/results/` (đã nằm trong `.gitignore`).
 

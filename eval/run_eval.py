@@ -4,9 +4,12 @@ Một câu được tính là ĐÚNG khi kết quả chạy SQL của AI trùng 
 In ra hai con số (chi tiết cách so khớp ở eval/matching.py):
 - chặt: kết quả của AI có đúng các cột như gold.
 - chứa đủ cột: kết quả của AI được phép có thêm cột, miễn chứa đủ các cột của gold.
+Kèm thống kê theo mức độ khó và theo tags. Với câu sai, file kết quả lưu lại prompt và
+phản hồi thô của LLM ở từng lượt gọi (trường "llm_calls") để phân tích lỗi.
 
 Ví dụ:
     python eval/run_eval.py                                   # bộ dev, model trong .env
+    python eval/run_eval.py --self-check                      # kiểm tra bộ chấm: gold_sql làm dự đoán, phải 100%
     python eval/run_eval.py --model openai/<tên model>        # ép một model để so sánh
     python eval/run_eval.py --file eval/questions_test.jsonl --save --notes "baseline v0"
     python eval/run_eval.py --no-repair                       # ablation: tắt tự sửa lỗi
@@ -20,6 +23,7 @@ import sys
 import time
 from collections import defaultdict
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -32,9 +36,33 @@ import psycopg  # noqa: E402
 
 from ai import llm_gateway, pipeline  # noqa: E402
 from ai.semantic import allowed_tables_for_role  # noqa: E402
-from ai.types import UserContext  # noqa: E402
+from ai.types import AIResult, UserContext  # noqa: E402
 from backend.app.guard import check_sql  # noqa: E402
 from eval.matching import match_relaxed, match_strict  # noqa: E402
+
+
+# ---------------------------------------------------------------------------
+# Ghi lại prompt và phản hồi của LLM.
+# pipeline gọi llm_gateway.chat qua thuộc tính của module, nên bọc hàm này ở đây là bắt
+# được mọi lượt gọi mà không phải sửa pipeline hay thêm trường vào AIResult (hợp đồng B).
+# ---------------------------------------------------------------------------
+_llm_calls: list[dict] = []
+_original_chat = llm_gateway.chat
+
+
+def _recording_chat(system: str, user: str, **kwargs):
+    call = {"system": system, "user": user, "response": None, "model": None, "error": None}
+    _llm_calls.append(call)
+    try:
+        resp = _original_chat(system, user, **kwargs)
+    except Exception as exc:
+        call["error"] = str(exc)
+        raise
+    call["response"], call["model"] = resp.text, resp.model
+    return resp
+
+
+llm_gateway.chat = _recording_chat
 
 
 def _run(conn, sql: str, user: UserContext):
@@ -56,7 +84,26 @@ def _user_for(item: dict) -> UserContext:
     )
 
 
-def evaluate(path: Path, model: str | None, repair: bool, limit: int | None) -> dict:
+def _generate(item: dict, user: UserContext, model: Optional[str], self_check: bool) -> AIResult:
+    if self_check:
+        # Không gọi LLM: dùng chính gold_sql làm dự đoán để kiểm tra bộ chấm và đường chạy SQL.
+        return AIResult(status="ok", sql=item["gold_sql"], explanation="self-check", meta={"tokens": 0})
+    return pipeline.generate_sql(item["question"], user, model=model)
+
+
+def _tally(results: list[dict], key) -> dict:
+    """Đếm đúng (chặt / chứa đủ cột) theo nhóm. key(r) trả về danh sách nhóm của một câu."""
+    groups: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+    for r in results:
+        for g in key(r):
+            groups[g][0] += int(r["correct"])
+            groups[g][1] += int(r["correct_relaxed"])
+            groups[g][2] += 1
+    return {g: {"correct": c, "correct_relaxed": cr, "total": t} for g, (c, cr, t) in sorted(groups.items())}
+
+
+def evaluate(path: Path, model: Optional[str], repair: bool, limit: Optional[int],
+             self_check: bool = False) -> dict:
     items = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if limit:
         items = items[:limit]
@@ -67,9 +114,11 @@ def evaluate(path: Path, model: str | None, repair: bool, limit: int | None) -> 
         for item in items:
             user = _user_for(item)
             started = time.perf_counter()
-            record = {"id": item["id"], "difficulty": item.get("difficulty", "?"), "question": item["question"]}
+            _llm_calls.clear()
+            record = {"id": item["id"], "difficulty": item.get("difficulty", "?"),
+                      "tags": item.get("tags", []), "question": item["question"]}
 
-            ai = pipeline.generate_sql(item["question"], user, model=model)
+            ai = _generate(item, user, model, self_check)
             tokens = int(ai.meta.get("tokens", 0) or 0)
             attempts, error = 1, None
             predicted_rows = None
@@ -89,7 +138,7 @@ def evaluate(path: Path, model: str | None, repair: bool, limit: int | None) -> 
                 except psycopg.Error as exc:
                     conn.rollback()
                     error = str(exc).strip()
-                    if not repair or attempts > 2:
+                    if self_check or not repair or attempts > 2:
                         break
                     ai = pipeline.repair_sql(item["question"], sql, error, user, model=model)
                     tokens += int(ai.meta.get("tokens", 0) or 0)
@@ -113,32 +162,37 @@ def evaluate(path: Path, model: str | None, repair: bool, limit: int | None) -> 
                 error=None if correct_relaxed else (error or ai.clarification or ai.explanation),
                 latency_ms=int((time.perf_counter() - started) * 1000),
             )
+            if not correct:
+                # Lưu cả câu "thừa cột" để xem AI đã trả thêm gì.
+                record["llm_calls"] = [dict(c) for c in _llm_calls]
+                record["gold_sql"] = item["gold_sql"]
             results.append(record)
             label = "ĐÚNG" if correct else ("THỪA CỘT" if correct_relaxed else "SAI ")
             print(f"[{label}] {item['id']} ({record['difficulty']}) {item['question']}")
             if not correct_relaxed and record["error"]:
                 print(f"        ↳ {record['error'][:200]}")
 
-    by_level = defaultdict(lambda: [0, 0, 0])
-    for r in results:
-        by_level[r["difficulty"]][0] += int(r["correct"])
-        by_level[r["difficulty"]][1] += int(r["correct_relaxed"])
-        by_level[r["difficulty"]][2] += 1
     correct = sum(int(r["correct"]) for r in results)
     correct_relaxed = sum(int(r["correct_relaxed"]) for r in results)
     return {
-        "model": model or (llm_gateway.configured_models() or ["?"])[0],
+        "model": "self-check (gold_sql)" if self_check else (model or (llm_gateway.configured_models() or ["?"])[0]),
         "total": len(results),
         "correct": correct,
         "accuracy": correct / len(results) if results else 0.0,
         "correct_relaxed": correct_relaxed,
         "accuracy_relaxed": correct_relaxed / len(results) if results else 0.0,
-        "by_difficulty": {k: {"correct": c, "correct_relaxed": cr, "total": t}
-                          for k, (c, cr, t) in by_level.items()},
+        "by_difficulty": _tally(results, lambda r: [r["difficulty"]]),
+        "by_tag": _tally(results, lambda r: r["tags"] or ["(không có tag)"]),
         "avg_latency_ms": int(sum(r["latency_ms"] for r in results) / max(len(results), 1)),
         "avg_tokens": int(sum(r["tokens"] for r in results) / max(len(results), 1)),
         "results": results,
     }
+
+
+def _print_groups(title: str, groups: dict) -> None:
+    print(title)
+    for name, s in groups.items():
+        print(f"  {name:>14}: chặt {s['correct']}/{s['total']} · chứa đủ cột {s['correct_relaxed']}/{s['total']}")
 
 
 def main() -> None:
@@ -146,20 +200,33 @@ def main() -> None:
     parser.add_argument("--file", default="eval/questions_dev.jsonl")
     parser.add_argument("--model", default=None, help="ép một model, ví dụ openai/<tên model>")
     parser.add_argument("--no-repair", action="store_true", help="tắt bước tự sửa lỗi (ablation)")
+    parser.add_argument("--self-check", action="store_true",
+                        help="dùng gold_sql làm dự đoán, không gọi LLM; kết quả phải là 100%%")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--save", action="store_true", help="ghi kết quả vào app.eval_runs")
     parser.add_argument("--notes", default="")
     args = parser.parse_args()
+    if args.self_check and args.save:
+        parser.error("--self-check chỉ để kiểm tra bộ chấm, không ghi vào app.eval_runs")
 
-    summary = evaluate(ROOT / args.file, args.model, repair=not args.no_repair, limit=args.limit)
+    summary = evaluate(ROOT / args.file, args.model, repair=not args.no_repair, limit=args.limit,
+                       self_check=args.self_check)
 
     print("\n===== KẾT QUẢ =====")
     print(f"Model: {summary['model']}")
     print(f"Đúng (chặt):          {summary['correct']}/{summary['total']} = {summary['accuracy']:.1%}")
     print(f"Đúng (chứa đủ cột):   {summary['correct_relaxed']}/{summary['total']} = {summary['accuracy_relaxed']:.1%}")
-    for level, s in sorted(summary["by_difficulty"].items()):
-        print(f"  {level:>8}: chặt {s['correct']}/{s['total']} · chứa đủ cột {s['correct_relaxed']}/{s['total']}")
+    _print_groups("Theo mức độ khó:", summary["by_difficulty"])
+    _print_groups("Theo tag:", summary["by_tag"])
     print(f"Độ trễ TB: {summary['avg_latency_ms']} ms · Token TB: {summary['avg_tokens']}")
+
+    if args.self_check:
+        if summary["correct"] == summary["total"]:
+            print("SELF-CHECK ĐẠT: bộ chấm và đường chạy SQL hoạt động đúng.")
+        else:
+            print("SELF-CHECK KHÔNG ĐẠT: gold_sql không khớp với chính nó qua Guard. Xem các câu SAI ở trên.")
+            sys.exit(1)
+        return
 
     out_dir = ROOT / "eval" / "results"
     out_dir.mkdir(exist_ok=True)
