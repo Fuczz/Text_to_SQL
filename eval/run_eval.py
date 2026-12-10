@@ -1,8 +1,9 @@
 """Đo Execution Accuracy của pipeline AI trên bộ câu hỏi.
 
 Một câu được tính là ĐÚNG khi kết quả chạy SQL của AI trùng với kết quả chạy gold_sql.
-So sánh theo tập dòng: không phân biệt tên cột, thứ tự cột; không phân biệt thứ tự dòng
-trừ khi gold_sql có ORDER BY; số được làm tròn 2 chữ số.
+In ra hai con số (chi tiết cách so khớp ở eval/matching.py):
+- chặt: kết quả của AI có đúng các cột như gold.
+- chứa đủ cột: kết quả của AI được phép có thêm cột, miễn chứa đủ các cột của gold.
 
 Ví dụ:
     python eval/run_eval.py                                   # bộ dev, model trong .env
@@ -18,7 +19,6 @@ import os
 import sys
 import time
 from collections import defaultdict
-from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,19 +34,7 @@ from ai import llm_gateway, pipeline  # noqa: E402
 from ai.semantic import allowed_tables_for_role  # noqa: E402
 from ai.types import UserContext  # noqa: E402
 from backend.app.guard import check_sql  # noqa: E402
-
-
-def _norm_value(v):
-    if isinstance(v, (Decimal, float)):
-        return round(float(v), 2)
-    if isinstance(v, bool) or v is None or isinstance(v, (int, str)):
-        return v
-    return str(v)
-
-
-def _norm_rows(rows, ordered: bool):
-    normed = [tuple(sorted((_norm_value(v) for v in row), key=repr)) for row in rows]
-    return normed if ordered else sorted(normed, key=repr)
+from eval.matching import match_relaxed, match_strict  # noqa: E402
 
 
 def _run(conn, sql: str, user: UserContext):
@@ -116,29 +104,37 @@ def evaluate(path: Path, model: str | None, repair: bool, limit: int | None) -> 
                 continue
             conn.rollback()
             ordered = "order by" in item["gold_sql"].lower()
-            correct = predicted_rows is not None and _norm_rows(predicted_rows, ordered) == _norm_rows(gold_rows, ordered)
+            correct = predicted_rows is not None and match_strict(predicted_rows, gold_rows, ordered)
+            correct_relaxed = predicted_rows is not None and match_relaxed(predicted_rows, gold_rows, ordered)
 
             record.update(
-                status=ai.status, sql=sql, correct=correct, attempts=attempts, tokens=tokens,
-                error=None if correct else (error or ai.clarification or ai.explanation),
+                status=ai.status, sql=sql, correct=correct, correct_relaxed=correct_relaxed,
+                attempts=attempts, tokens=tokens,
+                error=None if correct_relaxed else (error or ai.clarification or ai.explanation),
                 latency_ms=int((time.perf_counter() - started) * 1000),
             )
             results.append(record)
-            print(f"[{'ĐÚNG' if correct else 'SAI '}] {item['id']} ({record['difficulty']}) {item['question']}")
-            if not correct and record["error"]:
+            label = "ĐÚNG" if correct else ("THỪA CỘT" if correct_relaxed else "SAI ")
+            print(f"[{label}] {item['id']} ({record['difficulty']}) {item['question']}")
+            if not correct_relaxed and record["error"]:
                 print(f"        ↳ {record['error'][:200]}")
 
-    by_level = defaultdict(lambda: [0, 0])
+    by_level = defaultdict(lambda: [0, 0, 0])
     for r in results:
         by_level[r["difficulty"]][0] += int(r["correct"])
-        by_level[r["difficulty"]][1] += 1
+        by_level[r["difficulty"]][1] += int(r["correct_relaxed"])
+        by_level[r["difficulty"]][2] += 1
     correct = sum(int(r["correct"]) for r in results)
+    correct_relaxed = sum(int(r["correct_relaxed"]) for r in results)
     return {
         "model": model or (llm_gateway.configured_models() or ["?"])[0],
         "total": len(results),
         "correct": correct,
         "accuracy": correct / len(results) if results else 0.0,
-        "by_difficulty": {k: {"correct": c, "total": t} for k, (c, t) in by_level.items()},
+        "correct_relaxed": correct_relaxed,
+        "accuracy_relaxed": correct_relaxed / len(results) if results else 0.0,
+        "by_difficulty": {k: {"correct": c, "correct_relaxed": cr, "total": t}
+                          for k, (c, cr, t) in by_level.items()},
         "avg_latency_ms": int(sum(r["latency_ms"] for r in results) / max(len(results), 1)),
         "avg_tokens": int(sum(r["tokens"] for r in results) / max(len(results), 1)),
         "results": results,
@@ -159,9 +155,10 @@ def main() -> None:
 
     print("\n===== KẾT QUẢ =====")
     print(f"Model: {summary['model']}")
-    print(f"Đúng: {summary['correct']}/{summary['total']} = {summary['accuracy']:.1%}")
+    print(f"Đúng (chặt):          {summary['correct']}/{summary['total']} = {summary['accuracy']:.1%}")
+    print(f"Đúng (chứa đủ cột):   {summary['correct_relaxed']}/{summary['total']} = {summary['accuracy_relaxed']:.1%}")
     for level, s in sorted(summary["by_difficulty"].items()):
-        print(f"  {level:>8}: {s['correct']}/{s['total']}")
+        print(f"  {level:>8}: chặt {s['correct']}/{s['total']} · chứa đủ cột {s['correct_relaxed']}/{s['total']}")
     print(f"Độ trễ TB: {summary['avg_latency_ms']} ms · Token TB: {summary['avg_tokens']}")
 
     out_dir = ROOT / "eval" / "results"
@@ -171,7 +168,10 @@ def main() -> None:
     print(f"Chi tiết: {out_file.relative_to(ROOT)}")
 
     if args.save:
-        config = {"file": args.file, "repair": not args.no_repair, "limit": args.limit}
+        # Cột accuracy giữ điểm chặt; điểm chứa đủ cột ghi trong config để không phải đổi schema.
+        config = {"file": args.file, "repair": not args.no_repair, "limit": args.limit,
+                  "correct_relaxed": summary["correct_relaxed"],
+                  "accuracy_relaxed": round(summary["accuracy_relaxed"], 4)}
         with psycopg.connect(os.environ["APP_DATABASE_URL"], prepare_threshold=None) as conn:
             conn.execute(
                 "INSERT INTO app.eval_runs (model, config, total, correct, accuracy, notes)"

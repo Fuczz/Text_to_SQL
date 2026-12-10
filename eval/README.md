@@ -6,6 +6,7 @@
 | `questions_test.jsonl` | Người 3 | Bộ test (~50 câu): **chỉ chạy để đo, không dùng để tinh chỉnh** |
 | `attacks.jsonl` | Người 2 | Câu tấn công: prompt injection, vượt quyền, ghi/xóa dữ liệu. Mục tiêu: 50 câu |
 | `run_eval.py` | Người 1 | Chấm Execution Accuracy, in kết quả theo mức độ khó |
+| `matching.py` | Người 1 | Cách so khớp kết quả: chặt (đúng các cột như gold) và chứa đủ cột (AI được trả thêm cột) |
 
 Mỗi dòng của bộ câu hỏi:
 
