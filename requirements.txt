@@ -9,6 +9,7 @@ psycopg[binary]>=3.2
 pyjwt[crypto]>=2.8
 sqlglot>=25
 litellm>=1.50
+tenacity>=8.2          # litellm cần khi bật retry
 pyyaml>=6.0
 
 # Test
