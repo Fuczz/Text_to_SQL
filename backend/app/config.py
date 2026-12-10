@@ -1,0 +1,36 @@
+"""Đọc cấu hình từ file .env ở thư mục gốc repo."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from dotenv import load_dotenv
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# Nạp .env vào biến môi trường để LiteLLM (module ai) đọc được OPENAI_API_KEY, GEMINI_API_KEY...
+load_dotenv(REPO_ROOT / ".env")
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
+
+    # Supabase
+    supabase_url: str
+    supabase_jwt_secret: str = ""      # để trống = xác minh token bằng JWKS của Supabase
+    app_database_url: str              # user postgres: ghi log, đọc hồ sơ
+    demo_database_url: str             # user readonly_ai: chạy SQL do AI sinh
+
+    # Backend
+    cors_origins: str = "http://localhost:3000"
+    max_rows: int = 200
+    max_repair_attempts: int = 2
+    daily_question_limit: int = 50
+    statement_timeout_ms: int = 5000
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+settings = Settings()

@@ -1,0 +1,27 @@
+# Bí mật — KHÔNG BAO GIỜ commit
+.env
+.env.*
+!.env.example
+frontend/.env.local
+!frontend/.env.local.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+
+# Kết quả đánh giá chi tiết
+eval/results/
+
+# Khác
+.DS_Store
+.idea/
+.vscode/

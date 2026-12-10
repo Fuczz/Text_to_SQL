@@ -1,0 +1,116 @@
+"""Pipeline sinh SQL — bản v0 (baseline).
+
+v0: đưa toàn bộ lược đồ được phép vào prompt → LLM trả JSON → lấy SQL.
+Các bước nâng cấp (tuần 3–6): RAG chọn bảng, few-shot động, hỏi lại khi mơ hồ tốt hơn.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from string import Template
+from typing import Optional
+
+from . import llm_gateway, semantic
+from .retrieval import retrieve_examples, retrieve_tables
+from .types import AIResult, Turn, UserContext
+
+PROMPT_DIR = Path(__file__).parent / "prompts"
+
+
+def _prompt(name: str) -> str:
+    return (PROMPT_DIR / name).read_text(encoding="utf-8")
+
+
+def _parse_json(text: str) -> dict:
+    """Lấy đối tượng JSON trong phản hồi, kể cả khi LLM bọc trong ```json ... ```."""
+    body = text.strip()
+    fenced = re.search(r"```(?:json)?\s*(.*?)```", body, re.S)
+    if fenced:
+        body = fenced.group(1).strip()
+    start, end = body.find("{"), body.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError("LLM không trả về JSON")
+    return json.loads(body[start:end + 1])
+
+
+def _meta(resp: llm_gateway.LLMResponse) -> dict:
+    return {
+        "model": resp.model,
+        "tokens": resp.total_tokens,
+        "llm_latency_ms": resp.latency_ms,
+        "used_fallback": resp.used_fallback,
+    }
+
+
+def _to_result(data: dict, resp: llm_gateway.LLMResponse) -> AIResult:
+    status = data.get("status") or "ok"
+    if status not in ("ok", "needs_clarification"):
+        status = "ok"
+    sql = (data.get("sql") or "").strip().rstrip(";").strip() or None
+    if status == "ok" and not sql:
+        return AIResult(status="error", explanation="LLM không sinh được câu SQL.", meta=_meta(resp))
+    chart = data.get("chart") if isinstance(data.get("chart"), dict) else None
+    return AIResult(
+        status=status,
+        sql=sql if status == "ok" else None,
+        explanation=data.get("explanation"),
+        chart_hint=chart,
+        clarification=data.get("clarification"),
+        meta=_meta(resp),
+    )
+
+
+def _fmt_examples(examples: list[dict]) -> str:
+    return "\n\n".join(f"Hỏi: {e['question']}\nSQL: {e['sql']}" for e in examples) or "(chưa có)"
+
+
+def _fmt_history(history: Optional[list[Turn]]) -> str:
+    if not history:
+        return "(không có)"
+    return "\n".join(f"- {t.question}" + (f"\n  SQL: {t.sql}" if t.sql else "") for t in history[-3:])
+
+
+def _call(user_prompt: str, model: Optional[str]) -> AIResult:
+    try:
+        resp = llm_gateway.chat(_prompt("system.md"), user_prompt, model=model, json_mode=True)
+    except llm_gateway.LLMError as exc:
+        return AIResult(status="error", explanation=f"Không gọi được LLM: {exc}")
+    try:
+        return _to_result(_parse_json(resp.text), resp)
+    except (ValueError, json.JSONDecodeError) as exc:
+        return AIResult(status="error", explanation=f"Không đọc được phản hồi của LLM: {exc}", meta=_meta(resp))
+
+
+def generate_sql(
+    question: str,
+    user_ctx: UserContext,
+    history: Optional[list[Turn]] = None,
+    *,
+    model: Optional[str] = None,
+) -> AIResult:
+    tables = retrieve_tables(question, user_ctx.allowed_tables)
+    user_prompt = Template(_prompt("generate_sql.md")).safe_substitute(
+        schema=semantic.render_schema(tables),
+        examples=_fmt_examples(retrieve_examples(question, k=5)),
+        history=_fmt_history(history),
+        question=question,
+    )
+    return _call(user_prompt, model)
+
+
+def repair_sql(
+    question: str,
+    bad_sql: str,
+    error: str,
+    user_ctx: UserContext,
+    *,
+    model: Optional[str] = None,
+) -> AIResult:
+    user_prompt = Template(_prompt("repair_sql.md")).safe_substitute(
+        schema=semantic.render_schema(user_ctx.allowed_tables),
+        question=question,
+        bad_sql=bad_sql,
+        error=error,
+    )
+    return _call(user_prompt, model)

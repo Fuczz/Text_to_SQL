@@ -1,0 +1,80 @@
+# =====================================================================
+# Semantic layer — mô tả dữ liệu cho AI (hợp đồng D trong tài liệu khởi động)
+# Người 3 viết và cập nhật, Người 1 đọc trong ai/semantic.py.
+# Mọi bảng/view dưới đây nằm trong schema "demo" của Supabase.
+# Thêm bảng mới vào 002_demo_schema.sql thì nhớ mô tả ở đây và cấp quyền trong "roles".
+# =====================================================================
+
+tables:
+  khoa:
+    description: "Danh sách khoa của trường"
+    columns:
+      id:       {type: int,  description: "Mã số khoa"}
+      ten_khoa: {type: text, description: "Tên đầy đủ, ví dụ 'Công nghệ thông tin'"}
+      ma_khoa:  {type: text, description: "Tên viết tắt, ví dụ 'CNTT', 'KT', 'NN', 'DDT', 'QTKD', 'LUAT'"}
+
+  sinh_vien:
+    description: "Hồ sơ sinh viên đang theo học"
+    columns:
+      ma_sv:        {type: text, description: "Mã sinh viên, ví dụ 'SV00001'", pii: true}
+      ho_ten:       {type: text, description: "Họ tên sinh viên", pii: true}
+      khoa_id:      {type: int,  fk: khoa.id, description: "Khoa quản lý sinh viên"}
+      nam_nhap_hoc: {type: int,  description: "Năm nhập học"}
+      gioi_tinh:    {type: text, description: "'Nam' hoặc 'Nữ'"}
+
+  ket_qua:
+    description: "Điểm tổng kết từng môn của sinh viên theo học kỳ (mỗi dòng là một lượt học)"
+    columns:
+      id:            {type: bigint,  description: "Khóa chính"}
+      ma_sv:         {type: text,    fk: sinh_vien.ma_sv, description: "Sinh viên"}
+      ten_mon:       {type: text,    description: "Tên môn: 'Giải tích', 'Lập trình cơ bản', 'Tiếng Anh 1', 'Kinh tế vi mô'"}
+      hoc_ky:        {type: text,    description: "Học kỳ dạng 'YYYY-N', ví dụ '2025-2' là học kỳ 2 năm 2025"}
+      so_tin_chi:    {type: int,     description: "Số tín chỉ của môn"}
+      diem_tong_ket: {type: numeric, description: "Điểm tổng kết thang 10; dưới 4 là rớt"}
+
+  v_ket_qua_hoc_tap:
+    description: "VIEW nối sẵn khoa + sinh viên + kết quả; ưu tiên dùng view này thay vì tự JOIN"
+    columns:
+      ten_khoa:      {type: text}
+      ma_khoa:       {type: text}
+      ma_sv:         {type: text, pii: true}
+      ho_ten:        {type: text, pii: true}
+      ten_mon:       {type: text}
+      hoc_ky:        {type: text}
+      so_tin_chi:    {type: int}
+      diem_tong_ket: {type: numeric}
+      bi_rot:        {type: boolean, description: "true nếu diem_tong_ket < 4"}
+
+  v_ket_qua_theo_khoa:
+    description: "VIEW tổng hợp theo khoa, môn, học kỳ (không có thông tin cá nhân)"
+    columns:
+      ten_khoa:    {type: text}
+      ma_khoa:     {type: text}
+      ten_mon:     {type: text}
+      hoc_ky:      {type: text}
+      so_luot_hoc: {type: bigint,  description: "Số lượt học"}
+      diem_tb:     {type: numeric, description: "Điểm tổng kết trung bình"}
+      ty_le_rot:   {type: numeric, description: "Tỷ lệ lượt học bị rớt, từ 0 đến 1"}
+
+metrics:
+  ty_le_rot:
+    description: "Tỷ lệ lượt học bị rớt (điểm tổng kết dưới 4)"
+    sql: "AVG((diem_tong_ket < 4)::int)"
+  diem_trung_binh_tich_luy:
+    description: "Điểm trung bình có trọng số tín chỉ"
+    sql: "SUM(diem_tong_ket * so_tin_chi) / NULLIF(SUM(so_tin_chi), 0)"
+
+synonyms:
+  "CNTT": "khoa có ma_khoa = 'CNTT' (Công nghệ thông tin)"
+  "kỳ này": "học kỳ mới nhất có trong dữ liệu, tức MAX(hoc_ky)"
+  "kỳ trước": "học kỳ liền trước học kỳ mới nhất"
+  "rớt môn": "diem_tong_ket < 4"
+  "trượt": "diem_tong_ket < 4"
+
+# Bảng mỗi vai trò được hỏi. "*" = mọi bảng ở trên.
+# RLS trong Supabase giới hạn thêm theo dòng (khoa của mình, bản thân sinh viên).
+roles:
+  admin:       {tables: "*"}
+  lanh_dao:    {tables: [khoa, v_ket_qua_theo_khoa]}
+  can_bo_khoa: {tables: [khoa, sinh_vien, ket_qua, v_ket_qua_hoc_tap, v_ket_qua_theo_khoa]}
+  sinh_vien:   {tables: [khoa, ket_qua, v_ket_qua_hoc_tap]}

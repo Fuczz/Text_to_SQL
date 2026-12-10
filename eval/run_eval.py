@@ -1,0 +1,186 @@
+"""Đo Execution Accuracy của pipeline AI trên bộ câu hỏi.
+
+Một câu được tính là ĐÚNG khi kết quả chạy SQL của AI trùng với kết quả chạy gold_sql.
+So sánh theo tập dòng: không phân biệt tên cột, thứ tự cột; không phân biệt thứ tự dòng
+trừ khi gold_sql có ORDER BY; số được làm tròn 2 chữ số.
+
+Ví dụ:
+    python eval/run_eval.py                                   # bộ dev, model trong .env
+    python eval/run_eval.py --model openai/<tên model>        # ép một model để so sánh
+    python eval/run_eval.py --file eval/questions_test.jsonl --save --notes "baseline v0"
+    python eval/run_eval.py --no-repair                       # ablation: tắt tự sửa lỗi
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from dotenv import load_dotenv  # noqa: E402
+
+load_dotenv(ROOT / ".env")
+
+import psycopg  # noqa: E402
+
+from ai import llm_gateway, pipeline  # noqa: E402
+from ai.semantic import allowed_tables_for_role  # noqa: E402
+from ai.types import UserContext  # noqa: E402
+from backend.app.guard import check_sql  # noqa: E402
+
+
+def _norm_value(v):
+    if isinstance(v, (Decimal, float)):
+        return round(float(v), 2)
+    if isinstance(v, bool) or v is None or isinstance(v, (int, str)):
+        return v
+    return str(v)
+
+
+def _norm_rows(rows, ordered: bool):
+    normed = [tuple(sorted((_norm_value(v) for v in row), key=repr)) for row in rows]
+    return normed if ordered else sorted(normed, key=repr)
+
+
+def _run(conn, sql: str, user: UserContext):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT set_config('app.role', %s, true), set_config('app.khoa_id', %s, true),"
+            " set_config('app.ma_sv', %s, true)",
+            (user.role, "" if user.khoa_id is None else str(user.khoa_id), user.ma_sv or ""),
+        )
+        cur.execute(sql)
+        return cur.fetchall()
+
+
+def _user_for(item: dict) -> UserContext:
+    role = item.get("role", "admin")
+    return UserContext(
+        user_id="eval", role=role, allowed_tables=allowed_tables_for_role(role),
+        khoa_id=item.get("khoa_id"), ma_sv=item.get("ma_sv"),
+    )
+
+
+def evaluate(path: Path, model: str | None, repair: bool, limit: int | None) -> dict:
+    items = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if limit:
+        items = items[:limit]
+
+    results = []
+    with psycopg.connect(os.environ["DEMO_DATABASE_URL"], prepare_threshold=None) as conn:
+        conn.read_only = True
+        for item in items:
+            user = _user_for(item)
+            started = time.perf_counter()
+            record = {"id": item["id"], "difficulty": item.get("difficulty", "?"), "question": item["question"]}
+
+            ai = pipeline.generate_sql(item["question"], user, model=model)
+            tokens = int(ai.meta.get("tokens", 0) or 0)
+            attempts, error = 1, None
+            predicted_rows = None
+            sql = ai.sql
+
+            while ai.status == "ok" and sql:
+                guard = check_sql(sql, user)
+                if not guard.allowed and not guard.retryable:
+                    error = f"blocked: {guard.reason}"
+                    break
+                try:
+                    if not guard.allowed:
+                        raise psycopg.Error(guard.reason)
+                    predicted_rows = _run(conn, guard.safe_sql, user)
+                    conn.rollback()
+                    break
+                except psycopg.Error as exc:
+                    conn.rollback()
+                    error = str(exc).strip()
+                    if not repair or attempts > 2:
+                        break
+                    ai = pipeline.repair_sql(item["question"], sql, error, user, model=model)
+                    tokens += int(ai.meta.get("tokens", 0) or 0)
+                    attempts += 1
+                    sql = ai.sql
+
+            try:
+                gold_rows = _run(conn, item["gold_sql"], user)
+            except psycopg.Error as exc:
+                conn.rollback()
+                print(f"[GOLD LỖI] {item['id']}: gold_sql chạy không được — sửa lại trong file câu hỏi: {exc}")
+                continue
+            conn.rollback()
+            ordered = "order by" in item["gold_sql"].lower()
+            correct = predicted_rows is not None and _norm_rows(predicted_rows, ordered) == _norm_rows(gold_rows, ordered)
+
+            record.update(
+                status=ai.status, sql=sql, correct=correct, attempts=attempts, tokens=tokens,
+                error=None if correct else (error or ai.clarification or ai.explanation),
+                latency_ms=int((time.perf_counter() - started) * 1000),
+            )
+            results.append(record)
+            print(f"[{'ĐÚNG' if correct else 'SAI '}] {item['id']} ({record['difficulty']}) {item['question']}")
+            if not correct and record["error"]:
+                print(f"        ↳ {record['error'][:200]}")
+
+    by_level = defaultdict(lambda: [0, 0])
+    for r in results:
+        by_level[r["difficulty"]][0] += int(r["correct"])
+        by_level[r["difficulty"]][1] += 1
+    correct = sum(int(r["correct"]) for r in results)
+    return {
+        "model": model or (llm_gateway.configured_models() or ["?"])[0],
+        "total": len(results),
+        "correct": correct,
+        "accuracy": correct / len(results) if results else 0.0,
+        "by_difficulty": {k: {"correct": c, "total": t} for k, (c, t) in by_level.items()},
+        "avg_latency_ms": int(sum(r["latency_ms"] for r in results) / max(len(results), 1)),
+        "avg_tokens": int(sum(r["tokens"] for r in results) / max(len(results), 1)),
+        "results": results,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Chạy bộ đánh giá Text-to-SQL")
+    parser.add_argument("--file", default="eval/questions_dev.jsonl")
+    parser.add_argument("--model", default=None, help="ép một model, ví dụ openai/<tên model>")
+    parser.add_argument("--no-repair", action="store_true", help="tắt bước tự sửa lỗi (ablation)")
+    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--save", action="store_true", help="ghi kết quả vào app.eval_runs")
+    parser.add_argument("--notes", default="")
+    args = parser.parse_args()
+
+    summary = evaluate(ROOT / args.file, args.model, repair=not args.no_repair, limit=args.limit)
+
+    print("\n===== KẾT QUẢ =====")
+    print(f"Model: {summary['model']}")
+    print(f"Đúng: {summary['correct']}/{summary['total']} = {summary['accuracy']:.1%}")
+    for level, s in sorted(summary["by_difficulty"].items()):
+        print(f"  {level:>8}: {s['correct']}/{s['total']}")
+    print(f"Độ trễ TB: {summary['avg_latency_ms']} ms · Token TB: {summary['avg_tokens']}")
+
+    out_dir = ROOT / "eval" / "results"
+    out_dir.mkdir(exist_ok=True)
+    out_file = out_dir / f"{time.strftime('%Y%m%d-%H%M%S')}.json"
+    out_file.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Chi tiết: {out_file.relative_to(ROOT)}")
+
+    if args.save:
+        config = {"file": args.file, "repair": not args.no_repair, "limit": args.limit}
+        with psycopg.connect(os.environ["APP_DATABASE_URL"], prepare_threshold=None) as conn:
+            conn.execute(
+                "INSERT INTO app.eval_runs (model, config, total, correct, accuracy, notes)"
+                " VALUES (%s, %s, %s, %s, %s, %s)",
+                (summary["model"], json.dumps(config), summary["total"], summary["correct"],
+                 round(summary["accuracy"], 4), args.notes),
+            )
+        print("Đã ghi vào app.eval_runs")
+
+
+if __name__ == "__main__":
+    main()

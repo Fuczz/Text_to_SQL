@@ -1,0 +1,116 @@
+"""Các endpoint REST (hợp đồng A)."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import text
+
+from ai.semantic import load_semantic_layer
+from ai.types import UserContext
+from backend.app.auth import get_current_user, require_admin
+from backend.app.config import settings
+from backend.app.db import app_engine
+from backend.app.schemas import AskRequest, AskResponse, FeedbackRequest
+from backend.app.services import ask_service
+
+router = APIRouter()
+
+
+@router.get("/health")
+def health(db: bool = False) -> dict:
+    """`/health?db=true` chạm vào CSDL — workflow keepalive dùng để Supabase không bị tạm dừng."""
+    if db:
+        with app_engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    return {"status": "ok"}
+
+
+@router.get("/me")
+def me(user: UserContext = Depends(get_current_user)) -> dict:
+    return {
+        "user_id": user.user_id,
+        "role": user.role,
+        "khoa_id": user.khoa_id,
+        "ma_sv": user.ma_sv,
+        "allowed_tables": user.allowed_tables,
+    }
+
+
+def _check_daily_limit(user: UserContext) -> None:
+    with app_engine.connect() as conn:
+        used = conn.execute(
+            text(
+                "SELECT count(*) FROM app.query_logs"
+                " WHERE user_id = :uid AND created_at >= date_trunc('day', now())"
+            ),
+            {"uid": user.user_id},
+        ).scalar_one()
+    if used >= settings.daily_question_limit:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Bạn đã dùng hết {settings.daily_question_limit} câu hỏi hôm nay.",
+        )
+
+
+@router.post("/ask", response_model=AskResponse)
+def ask(req: AskRequest, user: UserContext = Depends(get_current_user)) -> AskResponse:
+    if user.role != "admin":
+        _check_daily_limit(user)
+    # TODO (Người 2): nạp các lượt hỏi trước của req.conversation_id để AI hiểu câu hỏi nối tiếp.
+    return ask_service.ask(req.question, user, history=[])
+
+
+@router.get("/history")
+def history(user: UserContext = Depends(get_current_user)) -> list[dict]:
+    with app_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT id, question, sql, status, created_at FROM app.query_logs"
+                " WHERE user_id = :uid ORDER BY created_at DESC LIMIT 50"
+            ),
+            {"uid": user.user_id},
+        ).mappings().all()
+    return [{**r, "id": str(r["id"]), "created_at": r["created_at"].isoformat()} for r in rows]
+
+
+@router.post("/feedback", status_code=status.HTTP_201_CREATED)
+def feedback(req: FeedbackRequest, user: UserContext = Depends(get_current_user)) -> dict:
+    with app_engine.begin() as conn:
+        owner = conn.execute(
+            text("SELECT user_id FROM app.query_logs WHERE id = :qid"), {"qid": req.query_id}
+        ).scalar_one_or_none()
+        if owner is None or str(owner) != user.user_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không tìm thấy câu hỏi")
+        conn.execute(
+            text("INSERT INTO app.feedback (query_id, user_id, rating, comment) VALUES (:qid, :uid, :r, :c)"),
+            {"qid": req.query_id, "uid": user.user_id, "r": req.rating, "c": req.comment},
+        )
+    return {"status": "ok"}
+
+
+@router.get("/semantic-layer")
+def get_semantic_layer(_: UserContext = Depends(require_admin)) -> dict:
+    return load_semantic_layer()
+
+
+@router.put("/semantic-layer")
+def put_semantic_layer(_: UserContext = Depends(require_admin)) -> dict:
+    # TODO (Người 2 + 3): lưu semantic layer vào CSDL (có lịch sử phiên bản) thay vì file YAML,
+    # rồi gọi ai.semantic.reload_semantic_layer().
+    raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, detail="Chưa làm")
+
+
+@router.get("/admin/logs")
+def admin_logs(_: UserContext = Depends(require_admin)) -> list[dict]:
+    with app_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT id, user_id, question, sql, status, blocked_reason, attempts,"
+                " latency_ms, model, tokens, created_at"
+                " FROM app.query_logs ORDER BY created_at DESC LIMIT 200"
+            )
+        ).mappings().all()
+    return [
+        {**r, "id": str(r["id"]), "user_id": str(r["user_id"]) if r["user_id"] else None,
+         "created_at": r["created_at"].isoformat()}
+        for r in rows
+    ]

@@ -1,0 +1,21 @@
+# Project Supabase miễn phí bị tạm dừng sau một tuần không hoạt động.
+# Workflow này gọi /health?db=true mỗi 3 ngày để giữ project hoạt động.
+# Cần tạo secret BACKEND_URL (ví dụ https://text2sql-api.onrender.com) trong
+# GitHub → Settings → Secrets and variables → Actions.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "0 3 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping backend
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+        run: |
+          if [ -z "$BACKEND_URL" ]; then echo "Chưa đặt secret BACKEND_URL"; exit 0; fi
+          curl -fsS --retry 3 --max-time 60 "$BACKEND_URL/health?db=true"
