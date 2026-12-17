@@ -1,0 +1,280 @@
+# =====================================================================
+# Semantic layer v2 — BẢN NHÁP cho CSDL sau migration 003 (NV3.02)
+#
+# CHƯA dùng cho backend đang chạy: Supabase chưa chạy migration 003, nên các bảng mới ở đây
+# chưa tồn tại. Khi migration 003 đã chạy và Người 2 review xong:
+#   git mv data/semantic_layer_v2.yaml data/semantic_layer.yaml
+# Trong lúc chờ, bộ đánh giá dùng file này qua biến môi trường:
+#   SEMANTIC_LAYER_PATH=data/semantic_layer_v2.yaml python eval/run_eval.py --self-check ...
+#
+# Định dạng giống hệt data/semantic_layer.yaml (ai/semantic.py đọc). Mọi bảng/view nằm trong
+# schema "demo". pii: true = dữ liệu cá nhân; vai trò không được xem cá nhân thì không có bảng đó.
+# =====================================================================
+
+tables:
+  # ---------- Danh mục (mọi vai trò đọc được, không có dữ liệu cá nhân) ----------
+  khoa:
+    description: "Danh sách 6 khoa của trường"
+    columns:
+      id:       {type: int,  description: "Mã số khoa"}
+      ten_khoa: {type: text, description: "Tên đầy đủ, ví dụ 'Công nghệ thông tin'"}
+      ma_khoa:  {type: text, description: "Tên viết tắt: 'CNTT', 'KT', 'NN', 'DDT', 'QTKD', 'LUAT'"}
+
+  nganh:
+    description: "Ngành đào tạo; mỗi khoa có 2 ngành"
+    columns:
+      id:                    {type: int}
+      ma_nganh:              {type: text, description: "Mã ngành, ví dụ 'KTPM', 'KHMT', 'TCNH'"}
+      ten_nganh:             {type: text, description: "Tên ngành, ví dụ 'Kỹ thuật phần mềm'"}
+      khoa_id:               {type: int,  fk: khoa.id}
+      so_tin_chi_tot_nghiep: {type: int,  description: "Số tín chỉ cần tích lũy để tốt nghiệp"}
+      don_gia_tin_chi:       {type: numeric, description: "Học phí cho mỗi tín chỉ (đồng)"}
+
+  mon_hoc:
+    description: "Danh mục môn học"
+    columns:
+      ma_mon:     {type: text, description: "Mã môn, ví dụ 'GT101' (Giải tích), 'IT202' (Cơ sở dữ liệu)"}
+      ten_mon:    {type: text, description: "Tên môn"}
+      so_tin_chi: {type: int}
+      khoa_id:    {type: int,  fk: khoa.id, description: "Khoa phụ trách giảng dạy môn"}
+      loai:       {type: text, description: "'Đại cương' hoặc 'Chuyên ngành'"}
+
+  hoc_ky:
+    description: "Các học kỳ có dữ liệu: '2024-1', '2024-2', '2025-1', '2025-2'"
+    columns:
+      ma_hoc_ky:       {type: text, description: "Dạng 'YYYY-N', ví dụ '2025-2' là học kỳ 2 năm 2025"}
+      nam:             {type: int}
+      ky:              {type: int,  description: "1 hoặc 2"}
+      ngay_bat_dau:    {type: date}
+      ngay_ket_thuc:   {type: date}
+      han_nop_hoc_phi: {type: date, description: "Hạn chót nộp học phí của học kỳ"}
+
+  giang_vien:
+    description: "Giảng viên"
+    columns:
+      id:      {type: int}
+      ma_gv:   {type: text, description: "Mã giảng viên, ví dụ 'GV001'"}
+      ho_ten:  {type: text, description: "Họ tên giảng viên"}
+      khoa_id: {type: int,  fk: khoa.id}
+      hoc_vi:  {type: text, description: "'Thạc sĩ', 'Tiến sĩ' hoặc 'Phó giáo sư'"}
+      email:   {type: text, pii: true}
+
+  lop:
+    description: "Lớp sinh hoạt (lớp hành chính), ví dụ 'KTPM23A'"
+    columns:
+      id:           {type: int}
+      ma_lop:       {type: text, description: "Mã lớp: mã ngành + 2 số cuối năm nhập học + chữ cái"}
+      nganh_id:     {type: int,  fk: nganh.id}
+      khoa_id:      {type: int,  fk: khoa.id}
+      nam_nhap_hoc: {type: int}
+      co_van_id:    {type: int,  fk: giang_vien.id, description: "Giảng viên cố vấn học tập"}
+
+  lop_hoc_phan:
+    description: "Lớp học phần: một môn mở trong một học kỳ, do một giảng viên dạy"
+    columns:
+      id:            {type: int}
+      ma_lhp:        {type: text, description: "Dạng '<ma_mon>-<hoc_ky>-<số thứ tự>', ví dụ 'KT101-2025-1-03'"}
+      ma_mon:        {type: text, fk: mon_hoc.ma_mon}
+      hoc_ky:        {type: text, fk: hoc_ky.ma_hoc_ky}
+      giang_vien_id: {type: int,  fk: giang_vien.id}
+      si_so_toi_da:  {type: int,  description: "Sĩ số tối đa"}
+
+  # ---------- Dữ liệu sinh viên (RLS giới hạn theo khoa / bản thân) ----------
+  sinh_vien:
+    description: "Hồ sơ sinh viên (gồm cả sinh viên đã tốt nghiệp, bảo lưu, thôi học)"
+    columns:
+      ma_sv:        {type: text, description: "Mã sinh viên, ví dụ 'SV00001'", pii: true}
+      ho_ten:       {type: text, description: "Họ tên sinh viên", pii: true}
+      khoa_id:      {type: int,  fk: khoa.id, description: "Khoa quản lý sinh viên"}
+      lop_id:       {type: int,  fk: lop.id}
+      nam_nhap_hoc: {type: int,  description: "Năm nhập học (khóa), 2021 đến 2025"}
+      gioi_tinh:    {type: text, description: "'Nam' hoặc 'Nữ'"}
+      ngay_sinh:    {type: date, pii: true}
+      email:        {type: text, pii: true}
+      trang_thai:   {type: text, description: "'Đang học', 'Tốt nghiệp', 'Bảo lưu' hoặc 'Thôi học'"}
+
+  dang_ky_hoc_phan:
+    description: "Lượt đăng ký lớp học phần của sinh viên"
+    columns:
+      id:              {type: bigint}
+      ma_sv:           {type: text, fk: sinh_vien.ma_sv}
+      lop_hoc_phan_id: {type: int,  fk: lop_hoc_phan.id}
+      ma_mon:          {type: text, fk: mon_hoc.ma_mon}
+      hoc_ky:          {type: text, fk: hoc_ky.ma_hoc_ky}
+      ngay_dang_ky:    {type: date}
+      trang_thai:      {type: text, description: "'Đã đăng ký' hoặc 'Đã hủy' (đã hủy thì không có điểm)"}
+
+  ket_qua:
+    description: "Điểm tổng kết từng môn của sinh viên theo học kỳ (mỗi dòng là một lượt học; học lại là một dòng mới)"
+    columns:
+      id:            {type: bigint}
+      ma_sv:         {type: text,    fk: sinh_vien.ma_sv}
+      ma_mon:        {type: text,    fk: mon_hoc.ma_mon}
+      ten_mon:       {type: text,    description: "Tên môn, giống mon_hoc.ten_mon"}
+      hoc_ky:        {type: text,    description: "Học kỳ dạng 'YYYY-N'"}
+      so_tin_chi:    {type: int,     description: "Số tín chỉ của môn"}
+      diem_tong_ket: {type: numeric, description: "Điểm tổng kết thang 10; dưới 4 là rớt"}
+      dang_ky_id:    {type: bigint,  fk: dang_ky_hoc_phan.id}
+
+  hoc_phi:
+    description: "Học phí của mỗi sinh viên trong mỗi học kỳ"
+    columns:
+      id:               {type: bigint}
+      ma_sv:            {type: text,    fk: sinh_vien.ma_sv}
+      hoc_ky:           {type: text,    fk: hoc_ky.ma_hoc_ky}
+      so_tin_chi:       {type: int,     description: "Số tín chỉ đăng ký trong học kỳ"}
+      so_tien_phai_nop: {type: numeric, description: "Số tiền phải nộp (đồng)"}
+      so_tien_da_nop:   {type: numeric, description: "Số tiền đã nộp (đồng)"}
+      ngay_nop_du:      {type: date,    description: "Ngày nộp đủ; NULL nếu chưa nộp đủ"}
+
+  hoc_bong:
+    description: "Học bổng đã cấp"
+    columns:
+      id:       {type: bigint}
+      ma_sv:    {type: text,    fk: sinh_vien.ma_sv}
+      hoc_ky:   {type: text,    fk: hoc_ky.ma_hoc_ky}
+      loai:     {type: text,    description: "'Khuyến khích học tập' hoặc 'Hỗ trợ khó khăn'"}
+      xep_loai: {type: text,    description: "'Giỏi' hoặc 'Xuất sắc' với học bổng khuyến khích; NULL với hỗ trợ khó khăn"}
+      so_tien:  {type: numeric, description: "Số tiền (đồng)"}
+
+  # ---------- View nối sẵn: ưu tiên dùng thay vì tự JOIN ----------
+  v_ket_qua_hoc_tap:
+    description: "VIEW kết quả học tập đã nối khoa + ngành + lớp + sinh viên; ưu tiên dùng thay vì tự JOIN"
+    columns:
+      ten_khoa:      {type: text}
+      ma_khoa:       {type: text}
+      ten_nganh:     {type: text}
+      ma_lop:        {type: text}
+      ma_sv:         {type: text, pii: true}
+      ho_ten:        {type: text, pii: true}
+      ma_mon:        {type: text}
+      ten_mon:       {type: text}
+      hoc_ky:        {type: text}
+      so_tin_chi:    {type: int}
+      diem_tong_ket: {type: numeric}
+      bi_rot:        {type: boolean, description: "true nếu diem_tong_ket < 4"}
+
+  v_ket_qua_theo_khoa:
+    description: "VIEW tổng hợp kết quả theo khoa (của sinh viên), môn, học kỳ; không có thông tin cá nhân"
+    columns:
+      ten_khoa:    {type: text}
+      ma_khoa:     {type: text}
+      ten_mon:     {type: text}
+      hoc_ky:      {type: text}
+      so_luot_hoc: {type: bigint,  description: "Số lượt học"}
+      diem_tb:     {type: numeric, description: "Điểm tổng kết trung bình (đã làm tròn 2 chữ số)"}
+      ty_le_rot:   {type: numeric, description: "Tỷ lệ lượt học bị rớt, từ 0 đến 1"}
+
+  v_hoc_phi_sinh_vien:
+    description: "VIEW học phí từng sinh viên từng học kỳ, có sẵn số còn nợ, tình trạng và trễ hạn"
+    columns:
+      ten_khoa:         {type: text}
+      ma_khoa:          {type: text}
+      ma_lop:           {type: text}
+      ma_sv:            {type: text, pii: true}
+      ho_ten:           {type: text, pii: true}
+      hoc_ky:           {type: text}
+      so_tin_chi:       {type: int}
+      so_tien_phai_nop: {type: numeric}
+      so_tien_da_nop:   {type: numeric}
+      so_tien_con_no:   {type: numeric, description: "Phải nộp trừ đã nộp"}
+      tinh_trang:       {type: text,    description: "'Đã nộp đủ', 'Nộp một phần' hoặc 'Chưa nộp'"}
+      ngay_nop_du:      {type: date}
+      tre_han:          {type: boolean, description: "true nếu chưa nộp đủ hoặc nộp đủ sau hạn nộp học phí"}
+
+  v_hoc_phi_theo_khoa:
+    description: "VIEW tổng hợp học phí theo khoa và học kỳ; không có thông tin cá nhân"
+    columns:
+      ten_khoa:          {type: text}
+      ma_khoa:           {type: text}
+      hoc_ky:            {type: text}
+      so_sinh_vien:      {type: bigint,  description: "Số sinh viên phải nộp học phí"}
+      tong_phai_nop:     {type: numeric}
+      tong_da_nop:       {type: numeric}
+      tong_con_no:       {type: numeric}
+      ty_le_hoan_thanh:  {type: numeric, description: "Tỷ lệ sinh viên đã nộp đủ, từ 0 đến 1"}
+      ty_le_tre_han:     {type: numeric, description: "Tỷ lệ sinh viên trễ hạn, từ 0 đến 1"}
+
+  v_lop_hoc_phan:
+    description: "VIEW lớp học phần kèm tên môn, khoa phụ trách và giảng viên"
+    columns:
+      ma_lhp:         {type: text}
+      hoc_ky:         {type: text}
+      ma_mon:         {type: text}
+      ten_mon:        {type: text}
+      so_tin_chi:     {type: int}
+      loai_mon:       {type: text, description: "'Đại cương' hoặc 'Chuyên ngành'"}
+      khoa_phu_trach: {type: text, description: "Tên khoa phụ trách môn"}
+      giang_vien:     {type: text, description: "Họ tên giảng viên"}
+      hoc_vi:         {type: text}
+      si_so_toi_da:   {type: int}
+
+  v_hoc_bong_theo_khoa:
+    description: "VIEW tổng hợp học bổng theo khoa, học kỳ, loại; không có thông tin cá nhân"
+    columns:
+      ten_khoa:  {type: text}
+      ma_khoa:   {type: text}
+      hoc_ky:    {type: text}
+      loai:      {type: text}
+      so_suat:   {type: bigint,  description: "Số suất học bổng"}
+      tong_tien: {type: numeric}
+
+metrics:
+  ty_le_rot:
+    description: "Tỷ lệ lượt học bị rớt (điểm tổng kết dưới 4)"
+    sql: "AVG((diem_tong_ket < 4)::int)"
+  diem_trung_binh_tich_luy:
+    description: "Điểm trung bình có trọng số tín chỉ"
+    sql: "SUM(diem_tong_ket * so_tin_chi) / NULLIF(SUM(so_tin_chi), 0)"
+  ty_le_hoan_thanh_hoc_phi:
+    description: "Tỷ lệ sinh viên đã nộp đủ học phí (trên bảng hoc_phi)"
+    sql: "AVG((so_tien_da_nop = so_tien_phai_nop)::int)"
+  tong_con_no:
+    description: "Tổng số tiền học phí còn nợ (trên bảng hoc_phi)"
+    sql: "SUM(so_tien_phai_nop - so_tien_da_nop)"
+  ty_le_tre_han:
+    description: "Tỷ lệ sinh viên nộp học phí trễ hạn (hoc_phi JOIN hoc_ky ON hoc_ky.ma_hoc_ky = hoc_phi.hoc_ky)"
+    sql: "AVG((ngay_nop_du IS NULL OR ngay_nop_du > han_nop_hoc_phi)::int)"
+
+synonyms:
+  "CNTT": "khoa có ma_khoa = 'CNTT' (Công nghệ thông tin)"
+  "IT": "khoa có ma_khoa = 'CNTT'"
+  "kinh te": "Kinh tế (ma_khoa = 'KT')"
+  "QTKD": "khoa Quản trị kinh doanh (ma_khoa = 'QTKD')"
+  "điện tử": "khoa Điện - Điện tử (ma_khoa = 'DDT')"
+  "kỳ này": "học kỳ mới nhất có trong dữ liệu, tức MAX(hoc_ky) = '2025-2'"
+  "ky nay": "học kỳ mới nhất, tức MAX(hoc_ky) = '2025-2'"
+  "kỳ trước": "học kỳ liền trước học kỳ mới nhất, tức '2025-1'"
+  "HK1/2025": "hoc_ky = '2025-1' (tương tự HK2/2024 = '2024-2')"
+  "rớt môn": "diem_tong_ket < 4"
+  "rot mon": "diem_tong_ket < 4"
+  "trượt": "diem_tong_ket < 4"
+  "qua môn": "diem_tong_ket >= 4"
+  "GPA": "điểm trung bình tích lũy, xem metric diem_trung_binh_tich_luy"
+  "điểm TB": "điểm trung bình"
+  "nợ học phí": "so_tien_phai_nop > so_tien_da_nop"
+  "no hoc phi": "so_tien_phai_nop > so_tien_da_nop"
+  "nộp đủ": "so_tien_da_nop = so_tien_phai_nop"
+  "trễ hạn": "chưa nộp đủ hoặc ngay_nop_du > hoc_ky.han_nop_hoc_phi"
+  "khóa 2023": "sinh viên có nam_nhap_hoc = 2023 (K23)"
+  "sinh viên đang học": "sinh_vien.trang_thai = 'Đang học'"
+  "SV": "sinh viên"
+  "GV": "giảng viên"
+  "LHP": "lớp học phần"
+
+# Bảng mỗi vai trò được hỏi. "*" = mọi bảng ở trên.
+# RLS trong Supabase giới hạn thêm theo dòng (khoa của mình, bản thân sinh viên).
+roles:
+  admin: {tables: "*"}
+  # Lãnh đạo: số liệu tổng hợp, không thấy dữ liệu cá nhân
+  lanh_dao:
+    tables: [khoa, nganh, mon_hoc, hoc_ky, v_ket_qua_theo_khoa, v_hoc_phi_theo_khoa, v_hoc_bong_theo_khoa, v_lop_hoc_phan]
+  # Cán bộ khoa: dữ liệu chi tiết, RLS chỉ cho thấy sinh viên của khoa mình
+  can_bo_khoa:
+    tables: [khoa, nganh, mon_hoc, hoc_ky, giang_vien, lop, lop_hoc_phan, sinh_vien, dang_ky_hoc_phan,
+             ket_qua, hoc_phi, hoc_bong, v_ket_qua_hoc_tap, v_ket_qua_theo_khoa, v_hoc_phi_sinh_vien,
+             v_hoc_phi_theo_khoa, v_lop_hoc_phan, v_hoc_bong_theo_khoa]
+  # Sinh viên: dữ liệu của chính mình (RLS) + danh mục
+  sinh_vien:
+    tables: [khoa, nganh, mon_hoc, hoc_ky, lop_hoc_phan, v_lop_hoc_phan, sinh_vien, dang_ky_hoc_phan,
+             ket_qua, hoc_phi, hoc_bong, v_ket_qua_hoc_tap, v_hoc_phi_sinh_vien]
