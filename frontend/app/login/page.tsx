@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import Glass from "@/components/Glass";
 import MotionToggle from "@/components/MotionToggle";
 import { USE_MOCK } from "@/lib/api";
@@ -16,6 +16,12 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   useBusyBackdrop(loading);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("reason") === "expired")
+      setNotice("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -38,6 +44,12 @@ export default function LoginPage() {
       <Glass className={`tilt arrive ${loading ? "busy" : ""} rounded-[2.25rem] [--tilt:6deg] p-7 sm:p-9`}>
         <h1 className="step mb-1 text-3xl font-semibold tracking-tight">Đăng nhập</h1>
         <p className="step mb-7 text-muted">Trợ lý hỏi dữ liệu bằng tiếng Việt</p>
+
+        {notice && (
+          <p role="status" className="well step mb-5 rounded-2xl p-3 text-sm text-warn">
+            {notice}
+          </p>
+        )}
 
         {USE_MOCK && (
           <p className="well step mb-5 rounded-2xl p-3 text-sm text-warn">

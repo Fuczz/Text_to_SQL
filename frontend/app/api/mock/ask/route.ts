@@ -1,5 +1,5 @@
 // Backend giả để Người 3 dựng giao diện khi backend thật chưa xong.
-// Bật bằng NEXT_PUBLIC_USE_MOCK=true trong .env.local.
+// Bật bằng NEXT_PUBLIC_USE_MOCK=true trong .env.local. Các API khác: app/api/mock/[...path].
 import { NextResponse } from "next/server";
 import type { AskResponse } from "@/lib/types";
 
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
   }
 
   const body: AskResponse = {
-    query_id: null,
+    query_id: crypto.randomUUID(),
     status: "ok",
     clarification: null,
     sql:

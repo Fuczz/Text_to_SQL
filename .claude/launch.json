@@ -4,16 +4,50 @@
     {
       "name": "backend",
       "runtimeExecutable": ".venv\\Scripts\\python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000"],
-      "env": { "PYTHONUTF8": "1" },
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "backend.app.main:app",
+        "--reload",
+        "--port",
+        "8000"
+      ],
+      "env": {
+        "PYTHONUTF8": "1"
+      },
       "port": 8000
     },
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
-      "env": { "NEXT_TELEMETRY_DISABLED": "1" },
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
+      "env": {
+        "NEXT_TELEMETRY_DISABLED": "1"
+      },
       "port": 3000
+    },
+    {
+      "name": "frontend-mock",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3001"
+      ],
+      "env": {
+        "NEXT_TELEMETRY_DISABLED": "1",
+        "NEXT_PUBLIC_USE_MOCK": "true"
+      },
+      "port": 3001
     }
   ]
 }

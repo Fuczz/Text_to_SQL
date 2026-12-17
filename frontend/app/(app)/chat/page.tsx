@@ -1,15 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import AnswerCard from "@/components/AnswerCard";
 import Glass from "@/components/Glass";
-import MotionToggle from "@/components/MotionToggle";
 import Thinking from "@/components/Thinking";
-import { ask, USE_MOCK } from "@/lib/api";
+import { ask, CHAT_PREFILL_KEY } from "@/lib/api";
 import { isFullMotion, useBusyBackdrop } from "@/lib/motion";
-import { getSupabase } from "@/lib/supabase";
-import type { AskResponse } from "@/lib/types";
+import { useSession } from "@/lib/session";
+import type { AskResponse, Role } from "@/lib/types";
 
 interface Message {
   id: number;
@@ -18,40 +16,47 @@ interface Message {
   error?: string;
 }
 
-const SUGGESTIONS = [
-  "Mỗi khoa có bao nhiêu sinh viên?",
-  "Tỷ lệ rớt môn Giải tích của khoa CNTT theo từng học kỳ",
-  "Khoa nào học tốt nhất?",
-];
+/** Câu gợi ý theo vai trò: chỉ gợi ý những gì vai trò đó được phép hỏi. */
+const SUGGESTIONS: Record<Role, string[]> = {
+  admin: [
+    "Mỗi khoa có bao nhiêu sinh viên?",
+    "Tỷ lệ rớt môn Giải tích của khoa CNTT theo từng học kỳ",
+    "Khoa nào học tốt nhất?",
+  ],
+  lanh_dao: [
+    "Tỷ lệ rớt môn Giải tích theo từng khoa trong học kỳ 2025-2",
+    "Khoa nào có điểm trung bình cao nhất học kỳ 2025-2?",
+    "Số lượt học của mỗi khoa theo học kỳ",
+  ],
+  can_bo_khoa: [
+    "Khoa mình có bao nhiêu sinh viên theo năm nhập học?",
+    "Tỷ lệ rớt môn Giải tích của khoa theo từng học kỳ",
+    "10 sinh viên có điểm Giải tích thấp nhất học kỳ 2025-2",
+  ],
+  sinh_vien: [
+    "Điểm các môn của tôi trong học kỳ 2025-2",
+    "Điểm trung bình tích lũy của tôi là bao nhiêu?",
+    "Tôi đã rớt môn nào chưa?",
+  ],
+};
 
 export default function ChatPage() {
-  const router = useRouter();
-  const [ready, setReady] = useState(USE_MOCK);
+  const { me, errorText } = useSession();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   useBusyBackdrop(loading);
   const nextId = useRef(1);
   const latestRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  // Chưa đăng nhập → chuyển sang trang đăng nhập (bỏ qua khi dùng dữ liệu giả)
   useEffect(() => {
-    if (USE_MOCK) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await getSupabase().auth.getSession();
-        if (cancelled) return;
-        if (!data.session) router.replace("/login");
-        else setReady(true);
-      } catch {
-        router.replace("/login");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [router]);
+    const prefill = sessionStorage.getItem(CHAT_PREFILL_KEY);
+    if (!prefill) return;
+    sessionStorage.removeItem(CHAT_PREFILL_KEY);
+    setInput(prefill);
+    inputRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     latestRef.current?.scrollIntoView({ behavior: isFullMotion() ? "smooth" : "auto", block: "start" });
@@ -68,47 +73,23 @@ export default function ChatPage() {
       const response = await ask(q);
       setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, response } : m)));
     } catch (err) {
-      const error = err instanceof Error ? err.message : "Có lỗi xảy ra";
+      const error = errorText(err);
       setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, error } : m)));
     } finally {
       setLoading(false);
     }
   }
 
-  async function logout() {
-    if (!USE_MOCK) await getSupabase().auth.signOut();
-    router.replace("/login");
-  }
-
-  if (!ready) return <p className="p-6 text-muted">Đang kiểm tra đăng nhập...</p>;
-
   return (
-    <main className="mx-auto flex min-h-dvh max-w-4xl flex-col px-3 sm:px-4">
-      <header className="sticky top-3 z-10 mt-3">
-        <Glass className="drop flex items-center justify-between gap-2 rounded-full pb-3 pl-5 pr-2 pt-2">
-          <h1 className="whitespace-nowrap font-semibold tracking-tight">Trợ lý hỏi dữ liệu</h1>
-          <div className="flex items-center gap-2 text-sm sm:gap-3">
-            {USE_MOCK && (
-              <span className="text-center text-xs leading-tight text-warn sm:whitespace-nowrap sm:text-sm">
-                Dữ liệu giả
-              </span>
-            )}
-            <MotionToggle />
-            <button onClick={logout} className="btn whitespace-nowrap rounded-full px-4 sm:px-5 py-2.5 font-semibold">
-              Đăng xuất
-            </button>
-          </div>
-        </Glass>
-      </header>
-
+    <main className="mx-auto flex max-w-4xl flex-col px-3 sm:px-4">
       <section className="flex-1 space-y-8 pb-36 pt-8">
         {messages.length === 0 && (
-          <div className="mt-[14vh] px-2">
+          <div className="mt-[10vh] px-2">
             <p className="step mb-6 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
               Hỏi bằng tiếng Việt, ví dụ:
             </p>
             <div className="flex flex-col items-start gap-5">
-              {SUGGESTIONS.map((s, i) => (
+              {SUGGESTIONS[me.role].map((s, i) => (
                 <button
                   key={s}
                   onClick={() => submit(s)}
@@ -141,6 +122,7 @@ export default function ChatPage() {
       >
         <Glass className={`arrive mx-auto flex max-w-[54rem] gap-2.5 rounded-full p-2 pb-3 ${loading ? "busy" : ""}`}>
           <input
+            ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             aria-label="Câu hỏi"
