@@ -1,17 +1,16 @@
 "use client";
 
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { useId } from "react";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useFullMotion } from "@/lib/motion";
 import type { ChartHint, Column } from "@/lib/types";
+
+const TICK = { fontSize: 12, fill: "var(--muted)" };
+const TOOLTIP = {
+  cursor: { fill: "var(--line)", stroke: "var(--line)" },
+  contentStyle: { background: "var(--solid)", border: "1px solid var(--line)", borderRadius: 14, color: "var(--ink)" },
+  itemStyle: { color: "var(--ink)" },
+};
 
 interface Props {
   chart: ChartHint;
@@ -20,33 +19,66 @@ interface Props {
 }
 
 export default function ResultChart({ chart, columns, rows }: Props) {
+  const full = useFullMotion();
+  const fill = `fill-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const xi = columns.findIndex((c) => c.name === chart.x);
   const yi = columns.findIndex((c) => c.name === chart.y);
   if (xi < 0 || yi < 0) return null;
 
   const data = rows.map((r) => ({ [chart.x]: String(r[xi]), [chart.y]: Number(r[yi]) }));
 
+  const isLine = chart.type === "line";
+  const gradient = (
+    <defs>
+      <linearGradient id={fill} x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stopColor={isLine ? "var(--chart)" : "#9be6fa"} stopOpacity={isLine ? 0.45 : 1} />
+        <stop offset="1" stopColor={isLine ? "var(--chart)" : "#2f93b1"} stopOpacity={isLine ? 0 : 1} />
+      </linearGradient>
+    </defs>
+  );
+  const animation = { isAnimationActive: full, animationDuration: 1000, animationEasing: "ease-out" as const };
+
   return (
-    <div className="h-64 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        {chart.type === "line" ? (
-          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey={chart.x} tick={{ fontSize: 12 }} />
-            <YAxis tick={{ fontSize: 12 }} />
-            <Tooltip />
-            <Line type="monotone" dataKey={chart.y} stroke="#2563eb" strokeWidth={2} dot={false} />
-          </LineChart>
-        ) : (
-          <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey={chart.x} tick={{ fontSize: 12 }} interval={0} />
-            <YAxis tick={{ fontSize: 12 }} />
-            <Tooltip />
-            <Bar dataKey={chart.y} fill="#2563eb" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        )}
-      </ResponsiveContainer>
+    // Nhiều cột trên màn hình hẹp: cho cuộn ngang thay vì để nhãn đè lên nhau.
+    <div className="overflow-x-auto">
+      <div className="h-72" style={isLine ? undefined : { minWidth: data.length * 124 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          {isLine ? (
+            <AreaChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
+              {gradient}
+              <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey={chart.x} tick={TICK} stroke="var(--line)" />
+              <YAxis tick={TICK} stroke="var(--line)" />
+              <Tooltip {...TOOLTIP} />
+              <Area
+                type="monotone"
+                dataKey={chart.y}
+                stroke="var(--chart)"
+                strokeWidth={2.5}
+                fill={`url(#${fill})`}
+                activeDot={{ r: 6, stroke: "var(--ink)", strokeWidth: 2 }}
+                {...animation}
+              />
+            </AreaChart>
+          ) : (
+            <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
+              {gradient}
+              <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
+              <XAxis dataKey={chart.x} tick={TICK} stroke="var(--line)" interval={0} />
+              <YAxis tick={TICK} stroke="var(--line)" />
+              <Tooltip {...TOOLTIP} />
+              <Bar
+                dataKey={chart.y}
+                fill={`url(#${fill})`}
+                activeBar={{ fill: "#c9f3ff" }}
+                radius={[10, 10, 0, 0]}
+                maxBarSize={72}
+                {...animation}
+              />
+            </BarChart>
+          )}
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }

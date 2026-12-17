@@ -1,0 +1,5 @@
+# Giữ lại .env.local: Next.js cần các biến NEXT_PUBLIC_* (công khai) lúc build.
+node_modules
+.next
+out
+Dockerfile

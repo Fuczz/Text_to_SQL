@@ -1,5 +1,591 @@
 @import "tailwindcss";
 
+/* ---------- Bảng màu: một giao diện tối cố định ---------- */
+:root {
+  color-scheme: dark;
+
+  --ground: #02070a;
+  --ink: #eaf6fa;
+  --muted: #a9c3cd;
+  --accent: #7fd3ea;
+  --accent-ink: #04202a;
+  --chart: #5cc4e2;
+  --warn: #ffc98a;
+  --danger: #ffaba3;
+
+  --glass: linear-gradient(135deg, rgb(150 215 235 / 0.12), rgb(14 38 48 / 0.26) 42%, rgb(10 28 36 / 0.32));
+  --frost: linear-gradient(135deg, rgb(120 190 212 / 0.14), rgb(12 34 43 / 0.36) 34%, rgb(8 24 31 / 0.42));
+  --well: rgb(1 8 12 / 0.28);
+  --solid: #12303c;
+  --line: rgb(232 244 248 / 0.16);
+  --rim: rgb(255 255 255 / 0.5);
+  --rim-soft: rgb(255 255 255 / 0.09);
+}
+
+@theme inline {
+  --font-sans: var(--font-be-vietnam), system-ui, "Segoe UI", sans-serif;
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-well: var(--well);
+  --color-solid: var(--solid);
+  --color-line: var(--line);
+}
+
+html {
+  background: radial-gradient(110% 80% at 62% 100%, #08242f, #041118 45%, var(--ground) 80%) fixed var(--ground);
+}
+
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  font-family: var(--font-be-vietnam), system-ui, "Segoe UI", sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Nền đường nét (Backdrop.tsx ghi --mx, --my theo chuột) ---------- */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lines,
+.glow {
+  position: absolute;
+  inset: 0;
+}
+
+.lines svg {
+  position: absolute;
+  left: -6%;
+  top: -6%;
+  width: 112%;
+  height: 112%;
+}
+
+.lines {
+  transform: translate3d(calc(var(--mx, 0) * var(--slide-x)), calc(var(--my, 0) * var(--slide-y)), 0);
+}
+
+.lines-far {
+  --slide-x: -10px;
+  --slide-y: -5px;
+}
+
+.lines-main {
+  --slide-x: -26px;
+  --slide-y: -12px;
+}
+
+.lines-near {
+  --slide-x: -54px;
+  --slide-y: -22px;
+}
+
+.glow {
+  mask-image: radial-gradient(circle 300px at 62% 55%, #000, transparent);
+}
+
+/* ---------- Chất liệu kính ---------- */
+.glass,
+.frost,
+.bubble {
+  position: relative;
+  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.85);
+}
+
+.glass {
+  text-shadow:
+    0 0 8px var(--ground),
+    0 1px 2px var(--ground);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.4) brightness(0.7);
+  backdrop-filter: blur(1.5px) saturate(1.4) brightness(0.7);
+}
+
+.frost {
+  background: var(--frost);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.3) brightness(0.75);
+  backdrop-filter: blur(1.5px) saturate(1.3) brightness(0.75);
+}
+
+.bubble {
+  color: #fff;
+  background: linear-gradient(rgb(28 120 150 / 0.62), rgb(14 81 104 / 0.62));
+}
+
+/* Lớp nghiêng nhẹ theo chuột; --tilt là góc tối đa */
+.tilt {
+  transform: perspective(1300px) rotateX(calc(var(--my, 0) * var(--tilt, 2deg) * -0.75))
+    rotateY(calc(var(--mx, 0) * var(--tilt, 2deg)));
+}
+
+/* Viền sáng: ánh sáng bắt ở góc trên trái và dưới phải như mép kính thật */
+.glass::before,
+.frost::before,
+.bubble::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.25px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(135deg, var(--rim), var(--rim-soft) 32%, var(--rim-soft) 68%, var(--rim));
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.bubble::before {
+  opacity: 0.5;
+}
+
+/* Ô nhập: lõm xuống mặt kính */
+.well {
+  background: var(--well);
+  box-shadow:
+    inset 0 3px 8px rgb(0 0 0 / 0.7),
+    inset 0 -1px 0 rgb(255 255 255 / 0.16);
+}
+
+.well::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* ---------- Nút 3D: có bề dày, nghiêng và bắt sáng theo chuột, lún khi bấm ---------- */
+.btn {
+  --edge: rgb(8 24 32 / 0.85);
+  --shine: rgb(160 230 250 / 0.34);
+  --top: rgb(255 255 255 / 0.34);
+  cursor: pointer;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), var(--shine), transparent 58%), rgb(30 74 92 / 0.34);
+  box-shadow:
+    inset 0 1px 0 var(--top),
+    0 5px 0 var(--edge),
+    0 16px 26px -4px rgb(0 0 0 / 0.75);
+  transform: perspective(700px) translate3d(calc(var(--bx, 0) * 7px), calc(var(--by, 0) * 5px), 0)
+    rotateX(calc(var(--by, 0) * -14deg)) rotateY(calc(var(--bx, 0) * 7deg));
+  transition:
+    transform 0.2s ease-out,
+    box-shadow 0.2s ease-out;
+}
+
+.btn-primary {
+  text-shadow: none;
+  --edge: #1f6a80;
+  --shine: rgb(255 255 255 / 0.75);
+  --top: rgb(255 255 255 / 0.8);
+  color: var(--accent-ink);
+  background-color: var(--accent);
+}
+
+.btn:active:not(:disabled) {
+  transform: perspective(700px) translate3d(0, 4px, 0);
+  box-shadow:
+    inset 0 1px 0 var(--top),
+    0 1px 0 var(--edge),
+    0 4px 8px rgb(0 0 0 / 0.7);
+}
+
+.btn:disabled {
+  cursor: default;
+}
+
+/* ---------- Chuyển động ----------
+   <html data-motion> do lib/motion.ts ghi: "full" = đầy đủ, "calm" = chỉ mờ dần tại chỗ.
+   Dùng translate/scale riêng để không đè lên transform (nghiêng 3D) của nút và khung. */
+:root {
+  --move: 1;
+  --spring: cubic-bezier(0.2, 1.3, 0.35, 1);
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-motion="calm"] {
+  --move: 0;
+}
+
+@property --angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* Vào trang: khung trồi lên, thanh trên hạ xuống, nội dung nối đuôi theo --i */
+.rise {
+  animation: rise 0.55s var(--glide) backwards;
+}
+
+.arrive {
+  animation: rise 0.8s var(--glide) backwards;
+  --from-y: 34px;
+  --from-scale: 0.06;
+}
+
+.drop {
+  animation: rise 0.7s var(--glide) backwards;
+  --from-y: -30px;
+}
+
+.step {
+  animation: rise 0.6s var(--glide) backwards;
+  animation-delay: calc(var(--i, 1) * 90ms + 80ms);
+}
+
+.row {
+  animation: rise 0.4s var(--glide) backwards;
+  animation-delay: calc(var(--i) * 40ms + 250ms);
+  --from-y: -8px;
+}
+
+/* Câu hỏi bay lên từ ô nhập */
+.send {
+  animation: rise 0.6s var(--spring) backwards;
+  transform-origin: bottom right;
+  --from-y: 70px;
+  --from-scale: 0.18;
+}
+
+.word {
+  animation: word 0.45s ease-out backwards;
+  animation-delay: calc(var(--i) * 28ms + 120ms);
+}
+
+.shake {
+  animation: shake 0.45s ease-out;
+}
+
+.pop {
+  animation: pop 0.5s var(--spring);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--from-y, 18px) * var(--move));
+    scale: calc(1 - var(--from-scale, 0) * var(--move));
+  }
+}
+
+@keyframes word {
+  from {
+    opacity: 0;
+    filter: blur(calc(var(--move) * 6px));
+  }
+}
+
+@keyframes shake {
+  20%,
+  60% {
+    translate: calc(var(--move) * -7px);
+  }
+  40%,
+  80% {
+    translate: calc(var(--move) * 7px);
+  }
+}
+
+@keyframes pop {
+  40% {
+    scale: calc(1 + 0.3 * var(--move));
+  }
+}
+
+/* Ô nhập sáng lên khi đang gõ */
+.well {
+  transition: box-shadow 0.3s;
+}
+
+input.well:focus {
+  outline: none;
+  box-shadow:
+    inset 0 3px 8px rgb(0 0 0 / 0.7),
+    0 0 0 2px var(--accent),
+    0 0 26px rgb(127 211 234 / 0.4);
+}
+
+/* Gợn sáng khi bấm (Backdrop.tsx điều khiển) và vệt sáng lướt qua nút chính */
+.btn {
+  position: relative;
+}
+
+.btn::after,
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.btn::after {
+  background: #fff;
+  opacity: 0;
+}
+
+.btn-primary::before {
+  background: linear-gradient(110deg, transparent 40%, rgb(255 255 255 / 0.7) 50%, transparent 60%) no-repeat;
+  background-size: 300% 100%;
+  background-position: 120% 0;
+}
+
+[data-motion="full"] .btn-primary:hover:not(:disabled)::before {
+  background-position: -20% 0;
+  transition: background-position 0.8s ease-out;
+}
+
+.launch svg {
+  animation: rise 0.5s var(--spring) backwards;
+  transition: translate 0.25s var(--spring);
+}
+
+.launch:hover:not(:disabled) svg {
+  translate: 0 calc(var(--move) * -3px);
+}
+
+.spinner {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  border: 2.5px solid rgb(4 32 42 / 0.25);
+  border-top-color: var(--accent-ink);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* Đang chờ: ánh sáng chạy quanh mép kính */
+.glass.busy::before {
+  padding: 2px;
+  background: conic-gradient(
+    from var(--angle),
+    var(--rim-soft) 0 35%,
+    var(--accent) 60%,
+    #fff 68%,
+    #f2b08a 76%,
+    var(--rim-soft) 90%
+  );
+}
+
+[data-motion="full"] .glass.busy::before {
+  animation: orbit 2.2s linear infinite;
+}
+
+@keyframes orbit {
+  to {
+    --angle: 360deg;
+  }
+}
+
+.waiting i {
+  width: 4px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--accent);
+  transform-origin: bottom;
+}
+
+[data-motion="full"] .waiting i {
+  animation: column 1.1s ease-in-out infinite alternate;
+}
+
+.waiting i:nth-child(2) {
+  animation-delay: -0.4s !important;
+}
+
+.waiting i:nth-child(3) {
+  animation-delay: -0.8s !important;
+}
+
+@keyframes column {
+  from {
+    transform: scaleY(0.3);
+  }
+}
+
+.skeleton {
+  height: 0.75rem;
+  border-radius: 1rem;
+  background: linear-gradient(
+    100deg,
+    rgb(160 220 240 / 0.12) 35%,
+    rgb(190 240 255 / 0.42) 50%,
+    rgb(160 220 240 / 0.12) 65%
+  );
+  background-size: 250% 100%;
+}
+
+[data-motion="full"] .skeleton {
+  animation: shimmer 1.6s linear infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+/* Pháo hoa nhỏ khi bấm 👍 */
+.burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+
+.burst i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  transform: rotate(var(--a)) translateY(-52px) scale(0.2);
+}
+
+.burst i:nth-child(odd) {
+  background: #f2b08a;
+}
+
+[data-motion="full"] .burst i {
+  animation: burst 0.75s ease-out;
+}
+
+@keyframes burst {
+  from {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(-8px) scale(1.4);
+  }
+}
+
+/* Nền: đường nét vẽ ra khi mở trang, trôi nhẹ, có tia sáng chạy dọc */
+[data-motion="full"] .lines svg {
+  animation: draw 1.8s var(--glide) backwards;
+}
+
+[data-motion="full"] .lines-far svg {
+  animation:
+    draw 1.8s var(--glide) backwards,
+    drift 17s ease-in-out infinite alternate;
+}
+
+[data-motion="full"] .lines-near svg {
+  animation:
+    draw 2.2s var(--glide) backwards,
+    drift 11s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes drift {
+  from {
+    translate: -1.2% -1%;
+  }
+  to {
+    translate: 1.2% 1.4%;
+  }
+}
+
+/* Khung 1280×800 trùng viewBox của SVG, phóng to kiểu "slice" để tia nằm đúng trên đường nét */
+.lines-main {
+  container-type: size;
+}
+
+.pulses {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1280px;
+  height: 800px;
+  translate: -50% -50%;
+  scale: max(tan(atan2(112cqw, 1280px)), tan(atan2(112cqh, 800px)));
+}
+
+.pulse {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 46px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #7fd3ea 55%, #fff);
+  offset-anchor: 100% 50%;
+  will-change: transform;
+  animation: travel 10s linear infinite;
+  transition: opacity 0.6s;
+}
+
+.rush {
+  opacity: 0;
+  animation-play-state: paused;
+}
+
+[data-busy] .rush {
+  opacity: 1;
+  animation-play-state: running;
+}
+
+[data-motion="calm"] .pulses {
+  display: none;
+}
+
+@keyframes travel {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+/* Mở "Xem câu SQL" trượt ra thay vì bật ra */
+details {
+  interpolate-size: allow-keywords;
+}
+
+[data-motion="full"] details::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height 0.35s var(--glide),
+    content-visibility 0.35s allow-discrete;
+}
+
+[data-motion="full"] details[open]::details-content {
+  height: auto;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .frost {
+    background: var(--solid);
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
 }

@@ -3,18 +3,16 @@
   "configurations": [
     {
       "name": "backend",
-      "runtimeExecutable": "E:\\Tài Liệu\\VAA\\HK8\\TTTN\\DT\\.venv\\Scripts\\python.exe",
+      "runtimeExecutable": ".venv\\Scripts\\python.exe",
       "runtimeArgs": ["-m", "uvicorn", "backend.app.main:app", "--reload", "--port", "8000"],
-      "cwd": "E:\\Tài Liệu\\VAA\\HK8\\TTTN\\DT",
       "env": { "PYTHONUTF8": "1" },
       "port": 8000
     },
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
       "env": { "NEXT_TELEMETRY_DISABLED": "1" },
-      "cwd": "E:\\Tài Liệu\\VAA\\HK8\\TTTN\\DT\\frontend",
       "port": 3000
     }
   ]

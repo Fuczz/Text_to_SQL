@@ -1,13 +1,20 @@
 # Dữ liệu seed
 
-`supabase/migrations/002_demo_schema.sql` đã có sẵn dữ liệu mẫu (6 khoa, 600 sinh viên, 4 môn, 2 học kỳ) để cả nhóm chạy thử ngay.
+Schema `demo` có 12 bảng (khoa, ngành, lớp, giảng viên, sinh viên, môn học, học kỳ, lớp học phần,
+đăng ký học phần, kết quả, học phí, học bổng). Thiết kế và ERD: `docs/NV3.01_co_so_du_lieu.md`.
 
-Việc của Người 3 (tuần 1):
+Thứ tự chạy:
 
-1. Mở rộng `002_demo_schema.sql` thành đủ 12 bảng (xem tài liệu khởi động, mục "Cơ sở dữ liệu").
-2. Viết `seed.py` trong thư mục này để sinh dữ liệu lớn hơn (khoảng 2.000 sinh viên, 4 học kỳ), **cài sẵn câu chuyện** để AI có điều thú vị để "phát hiện":
-   - một môn của một khoa có tỷ lệ rớt tăng vọt ở một học kỳ,
-   - nợ học phí dồn vào cuối kỳ,
-   - một vài giá trị bất thường.
-3. Dùng `random.seed(...)` cố định để cả nhóm có cùng dữ liệu, và mỗi lần sửa dữ liệu thì chạy lại bộ đánh giá.
-4. Thêm bảng mới vào `data/semantic_layer.yaml` (mô tả + quyền trong `roles`).
+1. `supabase/migrations/001_setup.sql`, `002_demo_schema.sql`, `003_mo_rong_csdl.sql` (SQL Editor, user postgres).
+   `003` xóa và tạo lại toàn bộ schema `demo`.
+2. `python data/seed/seed.py` — nạp khoảng 2.000 sinh viên, 4 học kỳ (2024-1 → 2025-2), dùng `APP_DATABASE_URL` trong `.env`.
+   Thêm `--dry-run` để chỉ xem thống kê mà không ghi gì.
+3. `data/seed/kiem_tra.sql` — phần 1 phải toàn số 0; phần 2 là các truy vấn nghiệp vụ để xem dữ liệu.
+
+`random.seed(2026)` cố định nên cả nhóm luôn có cùng dữ liệu. Sửa `seed.py` thì chạy lại bộ đánh giá.
+
+Câu chuyện cài sẵn:
+
+- Giải tích khoa CNTT rớt bất thường ở học kỳ 2025-2.
+- Học phí nộp dồn sát hạn; học kỳ 2025-2 nợ nhiều hơn hẳn.
+- Lớp `KT101-2025-1-03` điểm cao bất thường; vài điểm 0 do bỏ thi.

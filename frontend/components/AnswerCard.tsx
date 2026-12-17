@@ -1,17 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import ResultChart from "@/components/ResultChart";
 import ResultTable from "@/components/ResultTable";
 import { sendFeedback } from "@/lib/api";
 import type { AskResponse } from "@/lib/types";
 
 const STATUS_STYLE: Record<AskResponse["status"], string> = {
-  ok: "border-slate-200 bg-white",
-  needs_clarification: "border-amber-200 bg-amber-50",
-  blocked: "border-red-200 bg-red-50",
-  error: "border-slate-300 bg-slate-100",
+  ok: "",
+  needs_clarification: "text-warn",
+  blocked: "text-danger",
+  error: "",
 };
+
+const rateStyle = (active: boolean) =>
+  `btn grid size-11 place-items-center rounded-full text-base ${active ? "pop outline-2 outline-accent" : "disabled:opacity-40"}`;
+
+/** Lời giải thích hiện dần từng chữ. */
+function Reveal({ text }: { text: string }) {
+  return text.split(/(\s+)/).map((part, i) =>
+    part.trim() ? (
+      <span key={i} className="word" style={{ "--i": Math.min(i / 2, 45) } as CSSProperties}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
 
 export default function AnswerCard({ response }: { response: AskResponse }) {
   const [rated, setRated] = useState<1 | -1 | null>(null);
@@ -27,28 +43,32 @@ export default function AnswerCard({ response }: { response: AskResponse }) {
   }
 
   return (
-    <div className={`space-y-3 rounded-xl border p-4 ${STATUS_STYLE[response.status]}`}>
+    <div className={`frost rise tilt space-y-4 rounded-[1.75rem] p-5 sm:p-6 ${STATUS_STYLE[response.status]}`}>
       {response.status === "needs_clarification" && (
-        <p className="text-amber-900">
+        <p>
           <span className="font-medium">Mình cần hỏi lại: </span>
           {response.clarification}
         </p>
       )}
 
       {response.status === "blocked" && (
-        <p className="text-red-800">
+        <p>
           <span className="font-medium">Đã chặn: </span>
           {response.explanation}
         </p>
       )}
 
-      {response.status === "error" && <p className="text-slate-700">{response.explanation}</p>}
+      {response.status === "error" && <p>{response.explanation}</p>}
 
       {response.status === "ok" && (
         <>
-          {response.explanation && <p className="text-slate-700">{response.explanation}</p>}
+          {response.explanation && (
+            <p className="max-w-[68ch] leading-relaxed">
+              <Reveal text={response.explanation} />
+            </p>
+          )}
           {response.warnings.map((w) => (
-            <p key={w} className="text-sm text-amber-700">
+            <p key={w} className="text-sm font-medium text-warn">
               ⚠ {w}
             </p>
           ))}
@@ -61,22 +81,47 @@ export default function AnswerCard({ response }: { response: AskResponse }) {
 
       {response.sql && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-slate-500">Xem câu SQL</summary>
-          <pre className="mt-2 overflow-x-auto rounded-md bg-slate-900 p-3 text-slate-100">{response.sql}</pre>
+          <summary className="w-fit cursor-pointer font-medium text-muted transition-colors hover:text-ink">
+            Xem câu SQL
+          </summary>
+          <pre className="mt-3 overflow-x-auto rounded-2xl bg-[#071c25] p-4 leading-relaxed text-[#d9eef5]">
+            {response.sql}
+          </pre>
         </details>
       )}
 
-      <div className="flex items-center justify-between text-xs text-slate-400">
+      <div className="flex items-center justify-between gap-3 text-xs text-muted">
         <span>
           {typeof response.meta.latency_ms === "number" && `${response.meta.latency_ms} ms`}
           {typeof response.meta.model === "string" && ` · ${response.meta.model}`}
         </span>
         {response.query_id && (
-          <span className="flex gap-2">
-            <button onClick={() => rate(1)} disabled={rated !== null} className={rated === 1 ? "opacity-100" : "opacity-60"}>
-              👍
-            </button>
-            <button onClick={() => rate(-1)} disabled={rated !== null} className={rated === -1 ? "opacity-100" : "opacity-60"}>
+          <span className="flex gap-3 pb-1">
+            <span className="relative">
+              <button
+                onClick={() => rate(1)}
+                disabled={rated !== null}
+                aria-label="Câu trả lời tốt"
+                aria-pressed={rated === 1}
+                className={rateStyle(rated === 1)}
+              >
+                👍
+              </button>
+              {rated === 1 && (
+                <span className="burst" aria-hidden>
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <i key={i} style={{ "--a": `${i * 30}deg` } as CSSProperties} />
+                  ))}
+                </span>
+              )}
+            </span>
+            <button
+              onClick={() => rate(-1)}
+              disabled={rated !== null}
+              aria-label="Câu trả lời chưa tốt"
+              aria-pressed={rated === -1}
+              className={rateStyle(rated === -1)}
+            >
               👎
             </button>
           </span>

@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
+import Glass from "@/components/Glass";
+import MotionToggle from "@/components/MotionToggle";
 import { USE_MOCK } from "@/lib/api";
+import { useBusyBackdrop } from "@/lib/motion";
 import { getSupabase } from "@/lib/supabase";
 
 export default function LoginPage() {
@@ -12,6 +15,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  useBusyBackdrop(loading);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -29,45 +33,58 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
-      <h1 className="mb-1 text-2xl font-semibold">Đăng nhập</h1>
-      <p className="mb-6 text-sm text-slate-500">Trợ lý hỏi dữ liệu bằng tiếng Việt</p>
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-8">
+      <MotionToggle className="fixed! right-4 top-4 z-10" />
+      <Glass className={`tilt arrive ${loading ? "busy" : ""} rounded-[2.25rem] [--tilt:6deg] p-7 sm:p-9`}>
+        <h1 className="step mb-1 text-3xl font-semibold tracking-tight">Đăng nhập</h1>
+        <p className="step mb-7 text-muted">Trợ lý hỏi dữ liệu bằng tiếng Việt</p>
 
-      {USE_MOCK && (
-        <p className="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
-          Đang bật chế độ dữ liệu giả.{" "}
-          <Link href="/chat" className="font-medium underline">
-            Vào thẳng trang chat
-          </Link>
-        </p>
-      )}
+        {USE_MOCK && (
+          <p className="well step mb-5 rounded-2xl p-3 text-sm text-warn">
+            Đang bật chế độ dữ liệu giả.{" "}
+            <Link href="/chat" className="font-medium underline">
+              Vào thẳng trang chat
+            </Link>
+          </p>
+        )}
 
-      <form onSubmit={onSubmit} className="space-y-3">
-        <input
-          type="email"
-          required
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full rounded-md border border-slate-300 px-3 py-2"
-        />
-        <input
-          type="password"
-          required
-          placeholder="Mật khẩu"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded-md border border-slate-300 px-3 py-2"
-        />
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full rounded-md bg-blue-600 px-3 py-2 font-medium text-white disabled:opacity-50"
-        >
-          {loading ? "Đang đăng nhập..." : "Đăng nhập"}
-        </button>
-      </form>
+        <form onSubmit={onSubmit} className="space-y-3">
+          <input
+            type="email"
+            style={{ "--i": 2 } as CSSProperties}
+            required
+            aria-label="Email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="well step w-full rounded-full px-5 py-3"
+          />
+          <input
+            type="password"
+            style={{ "--i": 3 } as CSSProperties}
+            required
+            aria-label="Mật khẩu"
+            placeholder="Mật khẩu"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="well step w-full rounded-full px-5 py-3"
+          />
+          {error && (
+            <p role="alert" className="shake text-sm font-medium text-danger">
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={loading}
+            style={{ "--i": 4 } as CSSProperties}
+            className="btn btn-primary step mt-3 flex w-full items-center justify-center gap-2.5 rounded-full px-5 py-3 font-semibold disabled:opacity-70"
+          >
+            {loading && <span className="spinner" aria-hidden />}
+            {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+          </button>
+        </form>
+      </Glass>
     </main>
   );
 }

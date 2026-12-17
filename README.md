@@ -59,6 +59,18 @@ npm run dev                        # http://localhost:3000
 
 Mặc định `NEXT_PUBLIC_USE_MOCK=true`: chạy được ngay với dữ liệu giả, không cần backend. Điền key Supabase và đặt `false` để nối vào backend thật.
 
+### Chạy bằng Docker (thay cho mục 3 và 4)
+
+Cần Docker Desktop đang mở, đã có `.env` và `frontend/.env.local`:
+
+```bash
+docker compose up -d --build    # http://localhost:3000 và http://localhost:8000/docs
+docker compose logs -f backend  # xem log
+docker compose down             # tắt
+```
+
+Sửa `.env`: chạy `docker compose restart backend`. Sửa code hoặc `frontend/.env.local`: chạy lại lệnh đầu tiên, vì các biến `NEXT_PUBLIC_*` được nhúng lúc build.
+
 ### 5. Đánh giá
 
 ```bash
