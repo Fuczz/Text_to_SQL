@@ -4,34 +4,15 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { RequireRole } from "@/components/AppShell";
 import QueriesPerDay from "@/components/QueriesPerDay";
 import StatusBadge, { STATUS_LABEL } from "@/components/StatusBadge";
+import Stat from "@/components/StatTile";
 import { getAdminLogs } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { countPerDay, formatSeconds, median } from "@/lib/stats";
 import type { AskStatus, LogItem } from "@/lib/types";
 
 const TIME = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
-const DAY = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" });
 const NUM = new Intl.NumberFormat("vi-VN");
 const STATUSES: AskStatus[] = ["ok", "needs_clarification", "blocked", "error"];
-
-function median(values: number[]) {
-  if (!values.length) return null;
-  const s = [...values].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-
-/** Ngày theo giờ máy người xem, dạng yyyy-mm-dd để sắp xếp. */
-const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-function Stat({ label, value, note, i }: { label: React.ReactNode; value: string; note?: string; i: number }) {
-  return (
-    <div className="frost step rounded-3xl px-5 py-4" style={{ "--i": i } as CSSProperties}>
-      <div className="text-sm text-muted">{label}</div>
-      <div className="mt-1 text-3xl font-semibold tabular-nums">{value}</div>
-      {note && <div className="mt-0.5 text-xs text-muted">{note}</div>}
-    </div>
-  );
-}
 
 function Logs() {
   const { errorText } = useSession();
@@ -57,17 +38,7 @@ function Logs() {
     const share = (n: number) => (logs.length ? `${Math.round((n / logs.length) * 100)}%` : "0%");
     const lat = median(logs.flatMap((l) => (l.latency_ms === null ? [] : [l.latency_ms])));
 
-    // Đủ mọi ngày từ cũ nhất tới mới nhất, kể cả ngày không có truy vấn
-    const perDay = new Map<string, number>();
-    for (const l of logs) perDay.set(dayKey(new Date(l.created_at)), (perDay.get(dayKey(new Date(l.created_at))) ?? 0) + 1);
-    const days: { ngay: string; so_truy_van: number }[] = [];
-    if (logs.length) {
-      const times = logs.map((l) => new Date(l.created_at).getTime());
-      const d = new Date(Math.min(...times));
-      d.setHours(0, 0, 0, 0);
-      const end = new Date(Math.max(...times));
-      for (; d <= end; d.setDate(d.getDate() + 1)) days.push({ ngay: DAY.format(d), so_truy_van: perDay.get(dayKey(d)) ?? 0 });
-    }
+    const days = countPerDay(logs.map((l) => l.created_at));
     return { count, share, lat, days };
   }, [logs]);
 
@@ -116,7 +87,7 @@ function Logs() {
             <Stat
               i={8}
               label="Độ trễ trung vị"
-              value={stats.lat === null ? "—" : `${(stats.lat / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} s`}
+              value={formatSeconds(stats.lat)}
             />
           </section>
 

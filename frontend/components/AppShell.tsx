@@ -19,6 +19,7 @@ interface NavItem {
 export const NAV: NavItem[] = [
   { href: "/chat", label: "Hỏi đáp" },
   { href: "/history", label: "Lịch sử" },
+  { href: "/admin/dashboard", label: "Tổng quan", roles: ["admin"] },
   { href: "/admin/logs", label: "Nhật ký", roles: ["admin"] },
   { href: "/admin/semantic", label: "Semantic Layer", roles: ["admin"] },
 ];
@@ -58,7 +59,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <Link href="/chat" className="mr-1 font-semibold tracking-tight whitespace-nowrap sm:mr-2">
             Trợ lý<span className="hidden sm:inline"> hỏi dữ liệu</span>
           </Link>
-          <NavLinks items={items} className="hidden items-center gap-1 lg:flex" />
+          <NavLinks items={items} className="hidden items-center gap-1 xl:flex" />
           <div className="ml-auto flex min-w-0 items-center gap-1.5 text-sm sm:gap-2">
             <span className="hidden text-muted sm:inline" title="Vai trò của bạn">
               {roleText(me)}
@@ -90,7 +91,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </Glass>
-        <NavLinks items={items} className="no-scrollbar mt-2 flex gap-1 overflow-x-auto px-1 pb-1 lg:hidden" />
+        <NavLinks items={items} className="no-scrollbar mt-2 flex gap-1 overflow-x-auto px-1 pb-1 xl:hidden" />
       </header>
       {children}
     </>
