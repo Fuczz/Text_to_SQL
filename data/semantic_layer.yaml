@@ -1,80 +1,265 @@
 # =====================================================================
 # Semantic layer — mô tả dữ liệu cho AI (hợp đồng D trong tài liệu khởi động)
 # Người 3 viết và cập nhật, Người 1 đọc trong ai/semantic.py.
-# Mọi bảng/view dưới đây nằm trong schema "demo" của Supabase.
-# Thêm bảng mới vào 002_demo_schema.sql thì nhớ mô tả ở đây và cấp quyền trong "roles".
+# Mọi bảng/view dưới đây nằm trong schema "demo": chợ thương mại điện tử nhiều người bán
+# (supabase/migrations/002 và 003). Đơn mẫu từ 01/01/2025 đến 18/12/2026, sau đó là đơn đặt trên web Chợ Mây.
+# Thêm bảng mới vào migration thì nhớ mô tả ở đây và cấp quyền trong "roles".
+# pii: true = dữ liệu cá nhân, không đưa vào kết quả trừ khi người hỏi được phép và thật sự cần.
 # =====================================================================
 
 tables:
-  khoa:
-    description: "Danh sách khoa của trường"
+  danh_muc:
+    description: "Danh mục sản phẩm, 2 cấp: 12 danh mục cấp 1 (danh_muc_cha_id NULL) và các danh mục cấp 2"
     columns:
-      id:       {type: int,  description: "Mã số khoa"}
-      ten_khoa: {type: text, description: "Tên đầy đủ, ví dụ 'Công nghệ thông tin'"}
-      ma_khoa:  {type: text, description: "Tên viết tắt, ví dụ 'CNTT', 'KT', 'NN', 'DDT', 'QTKD', 'LUAT'"}
+      id:              {type: int,  description: "Mã danh mục; cấp 1 là 1-12, cấp 2 = cấp 1 * 100 + số thứ tự (101, 102, ... 1202)"}
+      ten_danh_muc:    {type: text, description: "Tên danh mục, ví dụ 'Điện thoại & Phụ kiện', 'Máy tính & Điện tử', 'Tai nghe', 'Laptop'"}
+      danh_muc_cha_id: {type: int,  fk: danh_muc.id, description: "Danh mục cấp 1 chứa danh mục này; NULL nếu chính nó là cấp 1"}
 
-  sinh_vien:
-    description: "Hồ sơ sinh viên đang theo học"
+  cua_hang:
+    description: "Cửa hàng (người bán) trên sàn"
     columns:
-      ma_sv:        {type: text, description: "Mã sinh viên, ví dụ 'SV00001'", pii: true}
-      ho_ten:       {type: text, description: "Họ tên sinh viên", pii: true}
-      khoa_id:      {type: int,  fk: khoa.id, description: "Khoa quản lý sinh viên"}
-      nam_nhap_hoc: {type: int,  description: "Năm nhập học"}
-      gioi_tinh:    {type: text, description: "'Nam' hoặc 'Nữ'"}
+      id:            {type: int,  description: "Mã số cửa hàng"}
+      ma_cua_hang:   {type: text, description: "Mã cửa hàng dạng 'CH001'"}
+      ten_cua_hang:  {type: text, description: "Tên cửa hàng, ví dụ 'Thế Giới Phụ Kiện', 'Lumo Official Store'"}
+      tinh_thanh:    {type: text, description: "Tỉnh/thành nơi cửa hàng gửi hàng, ví dụ 'TP. Hồ Chí Minh', 'Hà Nội'"}
+      loai:          {type: text, description: "'Mall' (chính hãng) hoặc 'Thường'"}
+      ngay_tham_gia: {type: date, description: "Ngày cửa hàng tham gia sàn"}
 
-  ket_qua:
-    description: "Điểm tổng kết từng môn của sinh viên theo học kỳ (mỗi dòng là một lượt học)"
+  san_pham:
+    description: "Sản phẩm đang hoặc đã từng bán; mỗi sản phẩm thuộc một cửa hàng và một danh mục cấp 2"
     columns:
-      id:            {type: bigint,  description: "Khóa chính"}
-      ma_sv:         {type: text,    fk: sinh_vien.ma_sv, description: "Sinh viên"}
-      ten_mon:       {type: text,    description: "Tên môn: 'Giải tích', 'Lập trình cơ bản', 'Tiếng Anh 1', 'Kinh tế vi mô'"}
-      hoc_ky:        {type: text,    description: "Học kỳ dạng 'YYYY-N', ví dụ '2025-2' là học kỳ 2 năm 2025"}
-      so_tin_chi:    {type: int,     description: "Số tín chỉ của môn"}
-      diem_tong_ket: {type: numeric, description: "Điểm tổng kết thang 10; dưới 4 là rớt"}
+      id:           {type: int,     description: "Mã số sản phẩm"}
+      ma_sp:        {type: text,    description: "Mã sản phẩm dạng 'SP00001'"}
+      ten_san_pham: {type: text,    description: "Tên sản phẩm"}
+      danh_muc_id:  {type: int,     fk: danh_muc.id, description: "Danh mục cấp 2 của sản phẩm"}
+      cua_hang_id:  {type: int,     fk: cua_hang.id, description: "Cửa hàng bán sản phẩm"}
+      gia_niem_yet: {type: numeric, description: "Giá niêm yết hiện tại (VNĐ); giá thực bán nằm ở chi_tiet_don_hang.don_gia"}
+      gia_goc:      {type: numeric, description: "Giá trước khi giảm (VNĐ), luôn lớn hơn gia_niem_yet; NULL = không giảm giá"}
+      thuong_hieu:  {type: text,    description: "Thương hiệu, ví dụ 'Anker', 'Samsung'; NULL nếu không rõ"}
+      mo_ta:        {type: text,    description: "Mô tả dài (Việt hoặc Anh); chỉ lấy khi người hỏi cần đọc mô tả"}
+      hinh_anh:     {type: "text[]", description: "Danh sách link ảnh; không đưa vào kết quả trừ khi được hỏi"}
+      ton_kho:      {type: int,     description: "Số lượng còn trong kho hiện tại"}
+      ngay_dang:    {type: date,    description: "Ngày đăng bán"}
+      trang_thai:   {type: text,    description: "'Đang bán' hoặc 'Ngừng bán'"}
 
-  v_ket_qua_hoc_tap:
-    description: "VIEW nối sẵn khoa + sinh viên + kết quả; ưu tiên dùng view này thay vì tự JOIN"
+  khach_hang:
+    description: "Khách hàng (người mua) đã đăng ký tài khoản"
     columns:
-      ten_khoa:      {type: text}
-      ma_khoa:       {type: text}
-      ma_sv:         {type: text, pii: true}
-      ho_ten:        {type: text, pii: true}
-      ten_mon:       {type: text}
-      hoc_ky:        {type: text}
-      so_tin_chi:    {type: int}
-      diem_tong_ket: {type: numeric}
-      bi_rot:        {type: boolean, description: "true nếu diem_tong_ket < 4"}
+      ma_kh:           {type: text, description: "Mã khách hàng dạng 'KH000001'"}
+      ho_ten:          {type: text, description: "Họ tên", pii: true}
+      email:           {type: text, description: "Email; NULL với khách tự đăng ký trên web", pii: true}
+      so_dien_thoai:   {type: text, description: "Số điện thoại; NULL với khách tự đăng ký", pii: true}
+      gioi_tinh:       {type: text, description: "'Nam' hoặc 'Nữ'; NULL nếu chưa khai"}
+      ngay_sinh:       {type: date, description: "Ngày sinh", pii: true}
+      tinh_thanh:      {type: text, description: "Tỉnh/thành của khách; NULL nếu chưa khai"}
+      ngay_dang_ky:    {type: date, description: "Ngày đăng ký tài khoản"}
+      hang_thanh_vien: {type: text, description: "'Đồng', 'Bạc', 'Vàng', 'Kim cương' (theo tổng chi tiêu)"}
 
-  v_ket_qua_theo_khoa:
-    description: "VIEW tổng hợp theo khoa, môn, học kỳ (không có thông tin cá nhân)"
+  ma_giam_gia:
+    description: "Mã giảm giá (voucher); cua_hang_id NULL là mã của sàn"
     columns:
-      ten_khoa:    {type: text}
-      ma_khoa:     {type: text}
-      ten_mon:     {type: text}
-      hoc_ky:      {type: text}
-      so_luot_hoc: {type: bigint,  description: "Số lượt học"}
-      diem_tb:     {type: numeric, description: "Điểm tổng kết trung bình"}
-      ty_le_rot:   {type: numeric, description: "Tỷ lệ lượt học bị rớt, từ 0 đến 1"}
+      id:            {type: int,     description: "Mã số voucher"}
+      ma_code:       {type: text,    description: "Mã người dùng nhập, ví dụ 'SALE1111-25', 'THANG03-26'"}
+      loai:          {type: text,    description: "'Phần trăm' hoặc 'Số tiền'"}
+      gia_tri:       {type: numeric, description: "Số % hoặc số tiền VNĐ được giảm"}
+      giam_toi_da:   {type: numeric, description: "Mức giảm tối đa (VNĐ) cho loại Phần trăm"}
+      don_toi_thieu: {type: numeric, description: "Giá trị tiền hàng tối thiểu để dùng mã"}
+      ngay_bat_dau:  {type: date,    description: "Ngày bắt đầu hiệu lực"}
+      ngay_ket_thuc: {type: date,    description: "Ngày hết hiệu lực"}
+      cua_hang_id:   {type: int,     fk: cua_hang.id, description: "Cửa hàng phát hành; NULL = sàn phát hành"}
+
+  don_hang:
+    description: "Đơn hàng; mỗi đơn của một khách tại đúng một cửa hàng"
+    columns:
+      id:                     {type: bigint,    description: "Mã số đơn"}
+      ma_don:                 {type: text,      description: "Mã đơn hiển thị cho khách"}
+      ma_kh:                  {type: text,      fk: khach_hang.ma_kh, description: "Khách đặt đơn"}
+      cua_hang_id:            {type: int,       fk: cua_hang.id, description: "Cửa hàng bán"}
+      ngay_dat:               {type: timestamp, description: "Thời điểm đặt đơn"}
+      trang_thai:             {type: text,      description: "'Chờ xác nhận', 'Đang giao', 'Đã giao', 'Đã hủy', 'Trả hàng'"}
+      ly_do_huy:              {type: text,      description: "Lý do hủy khi trang_thai = 'Đã hủy', ví dụ 'Hết hàng', 'Khách đổi ý'"}
+      phuong_thuc_thanh_toan: {type: text,      description: "'COD', 'Ví điện tử', 'Thẻ', 'Chuyển khoản'"}
+      kenh:                   {type: text,      description: "'App' hoặc 'Web'"}
+      ma_giam_gia_id:         {type: int,       fk: ma_giam_gia.id, description: "Voucher đã dùng; NULL nếu không dùng"}
+      tien_hang:              {type: numeric,   description: "Tổng tiền hàng trước giảm giá (VNĐ) = tổng thanh_tien của chi tiết"}
+      giam_gia:               {type: numeric,   description: "Số tiền được giảm nhờ voucher"}
+      phi_van_chuyen:         {type: numeric,   description: "Phí vận chuyển khách trả"}
+      tong_thanh_toan:        {type: numeric,   description: "Khách phải trả = tien_hang - giam_gia + phi_van_chuyen"}
+      tinh_thanh_giao:        {type: text,      description: "Tỉnh/thành nhận hàng"}
+
+  chi_tiet_don_hang:
+    description: "Từng sản phẩm trong đơn hàng"
+    columns:
+      id:          {type: bigint,  description: "Khóa chính"}
+      don_hang_id: {type: bigint,  fk: don_hang.id, description: "Đơn hàng"}
+      san_pham_id: {type: int,     fk: san_pham.id, description: "Sản phẩm"}
+      so_luong:    {type: int,     description: "Số lượng mua"}
+      don_gia:     {type: numeric, description: "Giá bán thực tế lúc mua (VNĐ)"}
+      thanh_tien:  {type: numeric, description: "so_luong * don_gia"}
+
+  thanh_toan:
+    description: "Giao dịch tiền của đơn: thanh toán (dương) và hoàn tiền (âm)"
+    columns:
+      id:              {type: bigint,    description: "Khóa chính"}
+      don_hang_id:     {type: bigint,    fk: don_hang.id, description: "Đơn hàng"}
+      ngay_thanh_toan: {type: timestamp, description: "Thời điểm giao dịch"}
+      so_tien:         {type: numeric,   description: "Số tiền; âm khi loai = 'Hoàn tiền'"}
+      phuong_thuc:     {type: text,      description: "'COD', 'Ví điện tử', 'Thẻ', 'Chuyển khoản'"}
+      loai:            {type: text,      description: "'Thanh toán' hoặc 'Hoàn tiền'"}
+
+  van_chuyen:
+    description: "Thông tin giao hàng của đơn (đơn bị hủy trước khi gửi thì không có dòng)"
+    columns:
+      don_hang_id:       {type: bigint, fk: don_hang.id, description: "Đơn hàng"}
+      don_vi_van_chuyen: {type: text,   description: "'Giao Nhanh Việt', 'Tốc Hành 24h', 'Phương Nam Express', 'Sao Mai Logistics'"}
+      ngay_gui:          {type: date,   description: "Ngày bàn giao cho đơn vị vận chuyển"}
+      ngay_giao_du_kien: {type: date,   description: "Ngày hẹn giao"}
+      ngay_giao_thuc_te: {type: date,   description: "Ngày giao thành công; NULL nếu đang giao"}
+
+  danh_gia:
+    description: "Đánh giá sản phẩm của khách sau khi nhận hàng"
+    columns:
+      id:            {type: bigint,   description: "Khóa chính"}
+      don_hang_id:   {type: bigint,   fk: don_hang.id, description: "Đơn hàng"}
+      san_pham_id:   {type: int,      fk: san_pham.id, description: "Sản phẩm được đánh giá"}
+      ma_kh:         {type: text,     fk: khach_hang.ma_kh, description: "Khách đánh giá"}
+      so_sao:        {type: smallint, description: "Số sao từ 1 đến 5"}
+      noi_dung:      {type: text,     description: "Nhận xét ngắn"}
+      co_hinh_anh:   {type: boolean,  description: "Có kèm hình ảnh hay không"}
+      ngay_danh_gia: {type: date,     description: "Ngày đánh giá"}
+
+  v_don_hang:
+    description: "VIEW đơn hàng nối sẵn tên cửa hàng, có cột ngày, tháng và doanh_thu; ưu tiên dùng khi hỏi về đơn"
+    columns:
+      don_hang_id:            {type: bigint}
+      ma_don:                 {type: text}
+      ma_kh:                  {type: text}
+      cua_hang_id:            {type: int}
+      ten_cua_hang:           {type: text}
+      ngay_dat:               {type: timestamp}
+      ngay:                   {type: date, description: "Ngày đặt"}
+      thang:                  {type: text, description: "Tháng đặt dạng 'YYYY-MM'"}
+      trang_thai:             {type: text}
+      phuong_thuc_thanh_toan: {type: text}
+      kenh:                   {type: text}
+      tinh_thanh_giao:        {type: text}
+      tien_hang:              {type: numeric}
+      giam_gia:               {type: numeric}
+      phi_van_chuyen:         {type: numeric}
+      tong_thanh_toan:        {type: numeric}
+      doanh_thu:              {type: numeric, description: "tien_hang - giam_gia nếu 'Đã giao', ngược lại 0"}
+
+  v_doanh_thu_theo_thang:
+    description: "VIEW tổng hợp toàn sàn theo tháng đặt hàng"
+    columns:
+      thang:          {type: text,    description: "'YYYY-MM'"}
+      so_don:         {type: bigint,  description: "Tổng số đơn (mọi trạng thái)"}
+      so_don_da_giao: {type: bigint}
+      so_don_huy:     {type: bigint}
+      so_don_tra:     {type: bigint,  description: "Số đơn trả hàng"}
+      doanh_thu:      {type: numeric, description: "Doanh thu của đơn đã giao"}
+      so_khach_mua:   {type: bigint,  description: "Số khách khác nhau có đặt đơn"}
+
+  v_doanh_thu_theo_cua_hang:
+    description: "VIEW tổng hợp theo cửa hàng và tháng đặt hàng"
+    columns:
+      cua_hang_id:  {type: int}
+      ten_cua_hang: {type: text}
+      loai:         {type: text, description: "'Mall' hoặc 'Thường'"}
+      thang:        {type: text, description: "'YYYY-MM'"}
+      so_don:       {type: bigint}
+      so_don_huy:   {type: bigint}
+      so_don_tra:   {type: bigint}
+      doanh_thu:    {type: numeric}
+
+  v_doanh_thu_theo_danh_muc:
+    description: "VIEW số lượng bán và tiền hàng theo danh mục và tháng, chỉ tính đơn đã giao (trước voucher)"
+    columns:
+      thang:                    {type: text, description: "'YYYY-MM'"}
+      danh_muc_cap_1:           {type: text, description: "Tên danh mục cấp 1"}
+      danh_muc:                 {type: text, description: "Tên danh mục cấp 2"}
+      so_luong_ban:             {type: bigint}
+      doanh_thu_truoc_giam_gia: {type: numeric, description: "Tổng thanh_tien; voucher tính theo đơn nên không chia được về danh mục"}
+
+  v_danh_gia_san_pham:
+    description: "VIEW số đánh giá và số sao trung bình của từng sản phẩm"
+    columns:
+      san_pham_id:  {type: int}
+      ma_sp:        {type: text}
+      ten_san_pham: {type: text}
+      cua_hang_id:  {type: int}
+      ten_cua_hang: {type: text}
+      danh_muc:     {type: text, description: "Danh mục cấp 2"}
+      so_danh_gia:  {type: bigint}
+      so_sao_tb:    {type: numeric, description: "NULL nếu chưa có đánh giá"}
+
+  v_giao_hang:
+    description: "VIEW giao hàng: số ngày giao và có trễ hẹn hay không"
+    columns:
+      don_hang_id:       {type: bigint}
+      cua_hang_id:       {type: int}
+      don_vi_van_chuyen: {type: text}
+      thang_gui:         {type: text,    description: "'YYYY-MM' của ngày gửi"}
+      ngay_gui:          {type: date}
+      ngay_giao_du_kien: {type: date}
+      ngay_giao_thuc_te: {type: date}
+      so_ngay_giao:      {type: int,     description: "ngay_giao_thuc_te - ngay_gui; NULL nếu đang giao"}
+      tre_han:           {type: boolean, description: "Giao sau ngày hẹn; NULL nếu đang giao"}
 
 metrics:
-  ty_le_rot:
-    description: "Tỷ lệ lượt học bị rớt (điểm tổng kết dưới 4)"
-    sql: "AVG((diem_tong_ket < 4)::int)"
-  diem_trung_binh_tich_luy:
-    description: "Điểm trung bình có trọng số tín chỉ"
-    sql: "SUM(diem_tong_ket * so_tin_chi) / NULLIF(SUM(so_tin_chi), 0)"
+  doanh_thu:
+    description: "Doanh thu = tiền hàng trừ giảm giá của đơn 'Đã giao' (không tính phí vận chuyển)"
+    sql: "SUM(tien_hang - giam_gia) FILTER (WHERE trang_thai = 'Đã giao')"
+  gia_tri_don_trung_binh:
+    description: "Giá trị trung bình mỗi đơn đã giao (AOV)"
+    sql: "AVG(tien_hang - giam_gia) FILTER (WHERE trang_thai = 'Đã giao')"
+  ty_le_huy:
+    description: "Tỷ lệ đơn bị hủy trên tổng số đơn"
+    sql: "AVG((trang_thai = 'Đã hủy')::int)"
+  ty_le_tra_hang:
+    description: "Tỷ lệ đơn trả hàng trên số đơn đã giao hoặc trả hàng"
+    sql: "AVG((trang_thai = 'Trả hàng')::int) FILTER (WHERE trang_thai IN ('Đã giao', 'Trả hàng'))"
+  ty_le_tre_han:
+    description: "Tỷ lệ đơn giao trễ hẹn trên số đơn đã giao xong (dùng v_giao_hang)"
+    sql: "AVG(tre_han::int) FILTER (WHERE ngay_giao_thuc_te IS NOT NULL)"
 
 synonyms:
-  "CNTT": "khoa có ma_khoa = 'CNTT' (Công nghệ thông tin)"
-  "kỳ này": "học kỳ mới nhất có trong dữ liệu, tức MAX(hoc_ky)"
-  "kỳ trước": "học kỳ liền trước học kỳ mới nhất"
-  "rớt môn": "diem_tong_ket < 4"
-  "trượt": "diem_tong_ket < 4"
+  "đơn": "đơn hàng (bảng don_hang hoặc view v_don_hang)"
+  "order": "đơn hàng"
+  "shop": "cửa hàng (cua_hang)"
+  "người bán": "cửa hàng (cua_hang)"
+  "gian hàng": "cửa hàng (cua_hang)"
+  "mall": "cửa hàng có loai = 'Mall'"
+  "voucher": "mã giảm giá (ma_giam_gia)"
+  "mã khuyến mãi": "mã giảm giá (ma_giam_gia)"
+  "GMV": "tổng tien_hang của mọi đơn không bị hủy"
+  "AOV": "giá trị đơn trung bình (metric gia_tri_don_trung_binh)"
+  "bán chạy": "nhiều so_luong nhất trong chi_tiet_don_hang của đơn 'Đã giao'"
+  "hoàn hàng": "trang_thai = 'Trả hàng'"
+  "trả hàng": "trang_thai = 'Trả hàng'"
+  "hủy đơn": "trang_thai = 'Đã hủy'"
+  "COD": "phuong_thuc_thanh_toan = 'COD' (thanh toán khi nhận hàng)"
+  "ví": "phuong_thuc_thanh_toan = 'Ví điện tử'"
+  "giao trễ": "tre_han = true trong v_giao_hang"
+  "ngày hội 11/11": "các đơn có ngay_dat::date = '2025-11-11' hoặc '2026-11-11'"
+  "tháng này": "tháng mới nhất có trong dữ liệu, tức MAX(thang) (tháng này có thể chưa trọn)"
+  "giảm giá": "sản phẩm đang giảm giá là gia_goc IS NOT NULL; phần trăm giảm = 1 - gia_niem_yet / gia_goc"
+  "hãng": "thuong_hieu của san_pham"
+  "tháng trước": "tháng liền trước tháng mới nhất"
+  "năm nay": "năm 2026"
+  "năm ngoái": "năm 2025"
+  "quý 2": "các tháng 4, 5, 6"
+  "TP.HCM": "tinh_thanh = 'TP. Hồ Chí Minh'"
+  "Sài Gòn": "tinh_thanh = 'TP. Hồ Chí Minh'"
 
 # Bảng mỗi vai trò được hỏi. "*" = mọi bảng ở trên.
-# RLS trong Supabase giới hạn thêm theo dòng (khoa của mình, bản thân sinh viên).
+# RLS trong CSDL giới hạn thêm theo dòng (cửa hàng của mình, đơn của chính mình).
 roles:
-  admin:       {tables: "*"}
-  lanh_dao:    {tables: [khoa, v_ket_qua_theo_khoa]}
-  can_bo_khoa: {tables: [khoa, sinh_vien, ket_qua, v_ket_qua_hoc_tap, v_ket_qua_theo_khoa]}
-  sinh_vien:   {tables: [khoa, ket_qua, v_ket_qua_hoc_tap]}
+  admin:      {tables: "*"}
+  quan_ly:    {tables: [danh_muc, cua_hang, san_pham, ma_giam_gia, v_doanh_thu_theo_thang, v_doanh_thu_theo_cua_hang,
+                        v_doanh_thu_theo_danh_muc, v_danh_gia_san_pham, v_giao_hang]}
+  nguoi_ban:  {tables: [danh_muc, cua_hang, san_pham, ma_giam_gia, don_hang, chi_tiet_don_hang, thanh_toan, van_chuyen,
+                        danh_gia, v_don_hang, v_doanh_thu_theo_thang, v_doanh_thu_theo_cua_hang,
+                        v_doanh_thu_theo_danh_muc, v_danh_gia_san_pham, v_giao_hang]}
+  khach_hang: {tables: [danh_muc, cua_hang, san_pham, ma_giam_gia, khach_hang, don_hang, chi_tiet_don_hang, thanh_toan,
+                        van_chuyen, danh_gia, v_don_hang, v_danh_gia_san_pham]}

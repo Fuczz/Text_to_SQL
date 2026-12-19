@@ -4,7 +4,7 @@
 -- TRƯỚC KHI CHẠY: đổi mật khẩu 'DOI_MAT_KHAU_NAY' ở bước 3.
 -- =====================================================================
 
--- 1. Hai schema tách biệt -------------------------------------------------
+-- 1. Hai schema tách biệt (demo: dữ liệu chợ TMĐT, xem 002_thuong_mai_dien_tu.sql) -------------------------------------------------
 CREATE SCHEMA IF NOT EXISTS demo;   -- dữ liệu được hỏi (AI chỉ được đọc)
 CREATE SCHEMA IF NOT EXISTS app;    -- dữ liệu của ứng dụng (log, hồ sơ, góp ý)
 
@@ -37,10 +37,10 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA demo GRANT SELECT ON TABLES TO readonly_ai;
 CREATE TABLE IF NOT EXISTS app.profiles (
   user_id    uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   full_name  text,
-  role       text NOT NULL DEFAULT 'sinh_vien'
-             CHECK (role IN ('admin', 'lanh_dao', 'can_bo_khoa', 'sinh_vien')),
-  khoa_id    int,      -- dùng cho vai trò can_bo_khoa
-  ma_sv      text,     -- dùng cho vai trò sinh_vien
+  role       text NOT NULL DEFAULT 'khach_hang'
+             CHECK (role IN ('admin', 'quan_ly', 'nguoi_ban', 'khach_hang')),
+  cua_hang_id int,     -- dùng cho vai trò nguoi_ban
+  ma_kh      text,     -- dùng cho vai trò khach_hang
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -107,7 +107,7 @@ ALTER TABLE app.feedback          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.eval_runs         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.few_shot_examples ENABLE ROW LEVEL SECURITY;
 
--- 5. Tự tạo hồ sơ (vai trò mặc định sinh_vien) khi có người đăng ký ---------
+-- 5. Tự tạo hồ sơ (vai trò mặc định khach_hang) khi có người đăng ký ---------
 CREATE OR REPLACE FUNCTION app.handle_new_user()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -131,7 +131,9 @@ CREATE TRIGGER on_auth_user_created
 -- 6. Gán vai trò cho tài khoản demo (chạy sau khi đã tạo user trong Authentication)
 -- UPDATE app.profiles SET role = 'admin'
 --   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'admin@example.com');
--- UPDATE app.profiles SET role = 'can_bo_khoa', khoa_id = 1
---   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'cntt@example.com');
--- UPDATE app.profiles SET role = 'sinh_vien', ma_sv = 'SV00001'
---   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'sv1@example.com');
+-- UPDATE app.profiles SET role = 'quan_ly'
+--   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'quanly@example.com');
+-- UPDATE app.profiles SET role = 'nguoi_ban', cua_hang_id = 1
+--   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'shop1@example.com');
+-- UPDATE app.profiles SET role = 'khach_hang', ma_kh = 'KH000001'
+--   WHERE user_id = (SELECT id FROM auth.users WHERE email = 'kh1@example.com');

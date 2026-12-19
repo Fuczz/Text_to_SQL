@@ -19,24 +19,24 @@ interface Message {
 /** Câu gợi ý theo vai trò: chỉ gợi ý những gì vai trò đó được phép hỏi. */
 const SUGGESTIONS: Record<Role, string[]> = {
   admin: [
-    "Mỗi khoa có bao nhiêu sinh viên?",
-    "Tỷ lệ rớt môn Giải tích của khoa CNTT theo từng học kỳ",
-    "Khoa nào học tốt nhất?",
+    "Doanh thu từng tháng năm 2026",
+    "Top 5 cửa hàng có doanh thu cao nhất năm 2026",
+    "Cửa hàng nào bán tốt nhất?",
   ],
-  lanh_dao: [
-    "Tỷ lệ rớt môn Giải tích theo từng khoa trong học kỳ 2025-2",
-    "Khoa nào có điểm trung bình cao nhất học kỳ 2025-2?",
-    "Số lượt học của mỗi khoa theo học kỳ",
+  quan_ly: [
+    "Doanh thu theo danh mục cấp 1 trong năm 2026",
+    "Tỷ lệ hủy đơn từng tháng của năm 2026",
+    "Đơn vị vận chuyển nào giao trễ nhiều nhất tháng 2/2026?",
   ],
-  can_bo_khoa: [
-    "Khoa mình có bao nhiêu sinh viên theo năm nhập học?",
-    "Tỷ lệ rớt môn Giải tích của khoa theo từng học kỳ",
-    "10 sinh viên có điểm Giải tích thấp nhất học kỳ 2025-2",
+  nguoi_ban: [
+    "Doanh thu cửa hàng tôi theo từng tháng năm 2026",
+    "10 sản phẩm bán chạy nhất của cửa hàng tôi",
+    "Sản phẩm nào của tôi bị đánh giá thấp nhất?",
   ],
-  sinh_vien: [
-    "Điểm các môn của tôi trong học kỳ 2025-2",
-    "Điểm trung bình tích lũy của tôi là bao nhiêu?",
-    "Tôi đã rớt môn nào chưa?",
+  khach_hang: [
+    "Tôi đã đặt bao nhiêu đơn hàng?",
+    "Tổng số tiền tôi đã chi theo từng năm",
+    "Đơn hàng nào của tôi đang được giao?",
   ],
 };
 
@@ -126,7 +126,7 @@ export default function ChatPage() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             aria-label="Câu hỏi"
-            placeholder="Ví dụ: Khoa nào có tỷ lệ rớt cao nhất học kỳ này?"
+            placeholder="Ví dụ: Danh mục nào có doanh thu cao nhất tháng này?"
             className="well min-w-0 flex-1 rounded-full px-5 py-3"
           />
           <button

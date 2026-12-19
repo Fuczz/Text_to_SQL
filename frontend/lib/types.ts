@@ -28,21 +28,21 @@ export interface AskResponse {
 
 // ----- Các API khác (backend/app/api/routes.py) -----
 
-export type Role = "admin" | "lanh_dao" | "can_bo_khoa" | "sinh_vien";
+export type Role = "admin" | "quan_ly" | "nguoi_ban" | "khach_hang";
 
 export const ROLE_LABEL: Record<Role, string> = {
   admin: "Quản trị",
-  lanh_dao: "Lãnh đạo",
-  can_bo_khoa: "Cán bộ khoa",
-  sinh_vien: "Sinh viên",
+  quan_ly: "Quản lý",
+  nguoi_ban: "Người bán",
+  khach_hang: "Khách hàng",
 };
 
 /** GET /me */
 export interface Me {
   user_id: string;
   role: Role;
-  khoa_id: number | null;
-  ma_sv: string | null;
+  cua_hang_id: number | null;
+  ma_kh: string | null;
   allowed_tables: string[] | null; // null = mọi bảng
 }
 

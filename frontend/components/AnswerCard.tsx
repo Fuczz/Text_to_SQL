@@ -96,7 +96,7 @@ function Feedback({ queryId }: { queryId: string }) {
               onChange={(e) => setComment(e.target.value)}
               maxLength={2000}
               rows={2}
-              placeholder={choice === 1 ? "Ví dụ: đúng số liệu, biểu đồ dễ hiểu" : "Ví dụ: thiếu khoa Luật, sai học kỳ"}
+              placeholder={choice === 1 ? "Ví dụ: đúng số liệu, biểu đồ dễ hiểu" : "Ví dụ: thiếu đơn đã hủy, sai tháng"}
               className="well mt-1.5 block w-full resize-y rounded-2xl px-4 py-2.5 text-sm"
             />
           </label>

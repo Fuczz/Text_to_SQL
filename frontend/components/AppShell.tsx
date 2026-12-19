@@ -24,9 +24,12 @@ export const NAV: NavItem[] = [
   { href: "/admin/semantic", label: "Semantic Layer", roles: ["admin"] },
 ];
 
+/** Web cửa hàng Chợ Mây là ứng dụng riêng (thư mục shop/), mở ở tab mới. */
+const SHOP_URL = process.env.NEXT_PUBLIC_SHOP_URL ?? "http://localhost:3001";
+
 function roleText(me: Me) {
-  if (me.role === "can_bo_khoa" && me.khoa_id !== null) return `${ROLE_LABEL[me.role]} · khoa ${me.khoa_id}`;
-  if (me.role === "sinh_vien" && me.ma_sv) return `${ROLE_LABEL[me.role]} · ${me.ma_sv}`;
+  if (me.role === "nguoi_ban" && me.cua_hang_id !== null) return `${ROLE_LABEL[me.role]} · cửa hàng ${me.cua_hang_id}`;
+  if (me.role === "khach_hang" && me.ma_kh) return `${ROLE_LABEL[me.role]} · ${me.ma_kh}`;
   return ROLE_LABEL[me.role];
 }
 
@@ -44,6 +47,14 @@ function NavLinks({ items, className = "" }: { items: NavItem[]; className?: str
           {item.label}
         </Link>
       ))}
+      <a
+        href={SHOP_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="nav-link shrink-0 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap"
+      >
+        Chợ Mây ↗
+      </a>
     </nav>
   );
 }

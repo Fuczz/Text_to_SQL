@@ -50,6 +50,8 @@ def _json_value(value: Any) -> Any:
         return value.isoformat()
     if isinstance(value, uuid.UUID):
         return str(value)
+    if isinstance(value, list):
+        return [_json_value(v) for v in value]
     return str(value)
 
 
@@ -75,13 +77,13 @@ def run_readonly(sql: str, user: UserContext, max_rows: int) -> tuple[list[dict]
             cur.execute(
                 "SELECT set_config('statement_timeout', %s, true),"
                 " set_config('app.role', %s, true),"
-                " set_config('app.khoa_id', %s, true),"
-                " set_config('app.ma_sv', %s, true)",
+                " set_config('app.cua_hang_id', %s, true),"
+                " set_config('app.ma_kh', %s, true)",
                 (
                     str(settings.statement_timeout_ms),
                     user.role,
-                    "" if user.khoa_id is None else str(user.khoa_id),
-                    user.ma_sv or "",
+                    "" if user.cua_hang_id is None else str(user.cua_hang_id),
+                    user.ma_kh or "",
                 ),
             )
             # Không truyền tham số → psycopg không diễn giải ký tự % trong SQL của AI.

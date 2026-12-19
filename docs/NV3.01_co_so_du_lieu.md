@@ -1,3 +1,5 @@
+> **Đã thay thế (19/12/2026):** CSDL đào tạo trong tài liệu này đã được thay bằng CSDL chợ TMĐT, xem `docs/CSDL_thuong_mai_dien_tu.md`. Giữ lại để tham khảo.
+
 # NV3.01 – Mở rộng cơ sở dữ liệu nghiệp vụ
 
 Người thực hiện: Người 3 · Trạng thái: **chờ Người 2 review**, chưa chạy trên Supabase.
