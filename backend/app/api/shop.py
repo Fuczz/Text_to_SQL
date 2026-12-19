@@ -54,7 +54,7 @@ _STATS = """
 _PRODUCT_COLUMNS = """
   sp.id, sp.ma_sp, sp.ten_san_pham, sp.thuong_hieu, sp.gia_niem_yet, sp.gia_goc, sp.hinh_anh[1] AS anh, sp.ton_kho, sp.trang_thai, sp.ngay_dang,
   dm.id AS danh_muc_id, dm.ten_danh_muc, COALESCE(dm.danh_muc_cha_id, dm.id) AS danh_muc_cap_1_id,
-  c.id AS cua_hang_id, c.ten_cua_hang, c.loai AS loai_cua_hang, c.tinh_thanh,
+  c.id AS cua_hang_id, c.ten_cua_hang, c.loai AS loai_cua_hang, c.trang_thai AS trang_thai_cua_hang, c.tinh_thanh,
   COALESCE(ban.da_ban, 0) AS da_ban, COALESCE(dg.so_danh_gia, 0) AS so_danh_gia, dg.so_sao_tb
 """
 
@@ -136,9 +136,10 @@ def categories() -> list[dict]:
     rows = _public(
         """
         SELECT dm.id, dm.ten_danh_muc, dm.danh_muc_cha_id,
-               COUNT(sp.id) FILTER (WHERE sp.trang_thai = 'Đang bán') AS so_san_pham
+               COUNT(c.id) AS so_san_pham
         FROM demo.danh_muc dm
-        LEFT JOIN demo.san_pham sp ON sp.danh_muc_id = dm.id
+        LEFT JOIN demo.san_pham sp ON sp.danh_muc_id = dm.id AND sp.trang_thai = 'Đang bán'
+        LEFT JOIN demo.cua_hang c ON c.id = sp.cua_hang_id AND c.trang_thai = 'Hoạt động'
         GROUP BY dm.id ORDER BY dm.id
         """
     )
@@ -166,7 +167,7 @@ def products(
     page: int = Query(1, ge=1, le=500),
     page_size: int = Query(24, ge=1, le=48),
 ) -> dict:
-    where = ["sp.trang_thai = 'Đang bán'"]
+    where = ["sp.trang_thai = 'Đang bán'", "c.trang_thai = 'Hoạt động'"]
     params: dict[str, Any] = {"limit": page_size, "offset": (page - 1) * page_size}
     if q and q.strip():
         # mọi từ người dùng gõ đều phải có trong tên hoặc thương hiệu, không cần đúng thứ tự
@@ -209,7 +210,7 @@ def products(
 
 @router.get("/products/{product_id}")
 def product_detail(product_id: int) -> dict:
-    rows = _public(f"WITH {_STATS} SELECT {_PRODUCT_COLUMNS} {_PRODUCT_FROM} WHERE sp.id = %(id)s", {"id": product_id})
+    rows = _public(f"WITH {_STATS} SELECT {_PRODUCT_COLUMNS} {_PRODUCT_FROM} WHERE sp.id = %(id)s AND sp.trang_thai <> 'Bị khóa' AND c.trang_thai <> 'Bị khóa'", {"id": product_id})
     if not rows:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không tìm thấy sản phẩm")
     product = rows[0]
@@ -224,7 +225,7 @@ def product_detail(product_id: int) -> dict:
     # Chỉ trả mã khách đã che bớt, không trả tên hay thông tin liên hệ.
     product["danh_gia"] = _public(
         """
-        SELECT dg.id, dg.so_sao, dg.noi_dung, dg.co_hinh_anh, dg.ngay_danh_gia,
+        SELECT dg.id, dg.so_sao, dg.noi_dung, dg.co_hinh_anh, dg.ngay_danh_gia, dg.phan_hoi, dg.ngay_phan_hoi,
                left(dg.ma_kh, 2) || '****' || right(dg.ma_kh, 2) AS khach
         FROM demo.danh_gia dg WHERE dg.san_pham_id = %(id)s
         ORDER BY dg.ngay_danh_gia DESC, dg.id DESC LIMIT 20
@@ -233,7 +234,7 @@ def product_detail(product_id: int) -> dict:
     )
     product["lien_quan"] = _public(
         f"WITH {_STATS} SELECT {_PRODUCT_COLUMNS} {_PRODUCT_FROM}"
-        " WHERE sp.danh_muc_id = %(dm)s AND sp.id <> %(id)s AND sp.trang_thai = 'Đang bán'"
+        " WHERE sp.danh_muc_id = %(dm)s AND sp.id <> %(id)s AND sp.trang_thai = 'Đang bán' AND c.trang_thai = 'Hoạt động'"
         " ORDER BY da_ban DESC, sp.id LIMIT 6",
         {"dm": product["danh_muc_id"], "id": product_id},
     )
@@ -248,8 +249,11 @@ def vouchers() -> list[dict]:
         SELECT v.id, v.ma_code, v.loai, v.gia_tri, v.giam_toi_da, v.don_toi_thieu, v.ngay_ket_thuc,
                v.cua_hang_id, c.ten_cua_hang
         FROM demo.ma_giam_gia v LEFT JOIN demo.cua_hang c ON c.id = v.cua_hang_id
-        WHERE (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN v.ngay_bat_dau AND v.ngay_ket_thuc
-        ORDER BY v.cua_hang_id NULLS FIRST, v.id LIMIT 12
+        WHERE (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN v.ngay_bat_dau AND v.ngay_ket_thuc AND v.dang_bat
+          AND (c.id IS NULL OR c.trang_thai = 'Hoạt động')
+          AND (v.so_luot_toi_da IS NULL OR v.so_luot_toi_da >
+               (SELECT COUNT(*) FROM demo.don_hang d WHERE d.ma_giam_gia_id = v.id AND d.trang_thai <> 'Đã hủy'))
+        ORDER BY v.cua_hang_id NULLS FIRST, v.id LIMIT 60
         """
     )
 
@@ -265,7 +269,7 @@ def malls() -> list[dict]:
         FROM demo.cua_hang c
         LEFT JOIN demo.san_pham sp ON sp.cua_hang_id = c.id
         LEFT JOIN demo.danh_muc dm ON dm.id = sp.danh_muc_id
-        WHERE c.loai = 'Mall' GROUP BY c.id ORDER BY c.id
+        WHERE c.loai = 'Mall' AND c.trang_thai = 'Hoạt động' GROUP BY c.id ORDER BY c.id
         """
     )
 
@@ -275,7 +279,7 @@ def store_detail(store_id: int) -> dict:
     rows = _public(
         f"""
         WITH {_STATS}
-        SELECT c.id, c.ma_cua_hang, c.ten_cua_hang, c.tinh_thanh, c.loai, c.ngay_tham_gia,
+        SELECT c.id, c.ma_cua_hang, c.ten_cua_hang, c.tinh_thanh, c.loai, c.ngay_tham_gia, c.trang_thai, c.gioi_thieu, c.anh_dai_dien,
                COUNT(sp.id) FILTER (WHERE sp.trang_thai = 'Đang bán') AS so_san_pham,
                COALESCE(SUM(ban.da_ban), 0) AS da_ban,
                COALESCE(SUM(dg.so_danh_gia), 0) AS so_danh_gia,
@@ -284,7 +288,7 @@ def store_detail(store_id: int) -> dict:
         LEFT JOIN demo.san_pham sp ON sp.cua_hang_id = c.id
         LEFT JOIN ban ON ban.san_pham_id = sp.id
         LEFT JOIN dg  ON dg.san_pham_id = sp.id
-        WHERE c.id = %(id)s
+        WHERE c.id = %(id)s AND c.trang_thai <> 'Bị khóa'
         GROUP BY c.id
         """,
         {"id": store_id},

@@ -1,6 +1,7 @@
-// API của Chợ Mây: xem hàng (backend/app/api/shop.py), mua bán (market.py), quản lý (manage.py).
+// API của Chợ Mây: xem hàng (backend/app/api/shop.py), mua bán (market.py), kênh người bán (manage.py, seller.py).
 import { getSupabase } from "@/lib/supabase";
 
+export const ADMIN_URL = process.env.NEXT_PUBLIC_ADMIN_URL ?? "http://localhost:3002";
 export const ASSISTANT_URL = process.env.NEXT_PUBLIC_ASSISTANT_URL ?? "http://localhost:3000";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -42,9 +43,11 @@ export interface Review {
   co_hinh_anh: boolean;
   ngay_danh_gia: string;
   khach: string;
+  phan_hoi: string | null;
 }
 
 export interface ProductDetail extends Product {
+  trang_thai_cua_hang: string;
   mo_ta: string | null;
   hinh_anh: string[];
   phan_bo_sao: Record<string, number>;
@@ -59,6 +62,9 @@ export interface Store {
   tinh_thanh: string;
   loai: "Mall" | "Thường";
   ngay_tham_gia: string;
+  trang_thai: string;
+  gioi_thieu: string | null;
+  anh_dai_dien: string | null;
   so_san_pham: number;
   da_ban: number;
   so_danh_gia: number;
@@ -160,6 +166,13 @@ const FIELD_NAME: Record<string, string> = {
   gia_goc: "Giá gốc",
   ton_kho: "Tồn kho",
   hinh_anh: "Ảnh",
+  anh_dai_dien: "Ảnh cửa hàng",
+  ma_code: "Mã (4 đến 20 chữ không dấu, số hoặc gạch nối)",
+  gia_tri: "Mức giảm",
+  giam_toi_da: "Giảm tối đa",
+  don_toi_thieu: "Đơn tối thiểu",
+  so_luot_toi_da: "Số lượt",
+  noi_dung: "Nội dung",
 };
 
 /** FastAPI trả lỗi dạng chuỗi (do mình viết) hoặc danh sách lỗi từng trường (422). */
@@ -226,6 +239,13 @@ export function getProducts(p: ProductQuery) {
   return get<ProductPage>(`/shop/products?${s}`);
 }
 
+export interface ShopConfig {
+  mien_phi_giao_tu: number;
+  phi_giao_cung_tinh: number;
+  phi_giao_khac_tinh: number;
+}
+export const getConfig = () => get<ShopConfig>("/shop/config");
+
 // ---------------------------------------------------------------- tài khoản và mua hàng
 
 export type Role = "admin" | "quan_ly" | "nguoi_ban" | "khach_hang";
@@ -285,7 +305,6 @@ export interface QuoteStore {
 }
 export const PAYMENTS = ["COD", "Ví điện tử", "Thẻ", "Chuyển khoản"] as const;
 export type Payment = (typeof PAYMENTS)[number];
-export const FREESHIP_FROM = 300_000; // cùng mức với backend/app/api/market.py
 
 export const getQuote = (body: CartRequest & { tinh_thanh?: string }) =>
   authed<{ cua_hang: QuoteStore[]; tong: number }>("/shop/quote", { method: "POST", body });
@@ -298,6 +317,11 @@ export const getMyOrders = () => authed<Order[]>("/shop/my-orders");
 export const CANCEL_REASONS = ["Khách đổi ý", "Đặt nhầm sản phẩm", "Giao quá lâu", "Tìm được giá tốt hơn"];
 export const cancelOrder = (id: number, ly_do: string) =>
   authed(`/shop/orders/${id}/cancel`, { method: "POST", body: { ly_do } });
+export const RETURN_REASONS = ["Hàng lỗi, hư hỏng", "Giao sai sản phẩm", "Thiếu hàng", "Không đúng mô tả"];
+export const RETURN_DAYS = 7; // cùng mức với backend/app/api/market.py
+export const askReturn = (id: number, ly_do: string, mo_ta: string) =>
+  authed(`/shop/orders/${id}/return`, { method: "POST", body: { ly_do, mo_ta } });
+export const getMyReturns = () => authed<(Omit<ReturnRequest, "id"> & { don_hang_id: number })[]>("/shop/returns");
 export const confirmReceived = (id: number) => authed(`/shop/orders/${id}/received`, { method: "POST" });
 export const sendReview = (body: { don_hang_id: number; san_pham_id: number; so_sao: number; noi_dung: string }) =>
   authed("/shop/reviews", { method: "POST", body });
@@ -311,6 +335,10 @@ export interface SellerSummary {
   ten_cua_hang: string;
   loai: string;
   tinh_thanh: string;
+  trang_thai: StoreSettings["trang_thai"];
+  ly_do_khoa: string | null;
+  tra_hang_cho: number;
+  cho_tra_loi: number;
   cho_xac_nhan: number;
   dang_giao: number;
   dang_ban: number;
@@ -341,7 +369,9 @@ export interface SellerProductInput {
   hinh_anh: string[];
   trang_thai: "Đang bán" | "Ngừng bán";
 }
-export interface SellerProduct extends SellerProductInput {
+export interface SellerProduct extends Omit<SellerProductInput, "trang_thai"> {
+  trang_thai: "Đang bán" | "Ngừng bán" | "Bị khóa";
+  ly_do_khoa: string | null;
   id: number;
   ma_sp: string;
   ten_danh_muc: string;
@@ -358,8 +388,8 @@ export const CARRIERS = ["Giao Nhanh Việt", "Tốc Hành 24h", "Phương Nam E
 export const SELLER_CANCEL_REASONS = ["Hết hàng", "Không liên hệ được khách", "Sai giá niêm yết"];
 
 export const getSellerSummary = () => authed<SellerSummary>("/seller/summary");
-export const getSellerOrders = (status: string, page: number) =>
-  authed<Paged<SellerOrder>>(`/seller/orders?${new URLSearchParams({ page: String(page), ...(status && { trang_thai: status }) })}`);
+export const getSellerOrders = (status: string, q: string, page: number) =>
+  authed<Paged<SellerOrder>>(`/seller/orders?${new URLSearchParams({ page: String(page), q, ...(status && { trang_thai: status }) })}`);
 export const sellerOrderAction = (
   id: number,
   body: { hanh_dong: "xac_nhan" | "da_giao" | "huy"; don_vi_van_chuyen?: string; ly_do?: string },
@@ -370,43 +400,124 @@ export const getSellerProducts = (q: string, loc: ProductFilter, page: number) =
 export const saveSellerProduct = (body: SellerProductInput, id?: number) =>
   authed<{ id: number }>(id ? `/seller/products/${id}` : "/seller/products", { method: id ? "PUT" : "POST", body });
 
-// ---------------------------------------------------------------- quản lý sàn và admin
-
-export interface Overview {
-  theo_thang: { thang: string; so_don: number; so_don_huy: number; so_don_tra: number; doanh_thu: number; so_khach_mua: number }[];
-  trang_thai: { trang_thai: string; so_don: number }[];
-  cua_hang: { cua_hang_id: number; ten_cua_hang: string; loai: string; so_don: number; so_don_huy: number; doanh_thu: number }[];
-  danh_muc: { ten: string; so_luong: number; doanh_thu: number }[];
-}
-export interface StoreApplication {
+export interface ReturnRequest {
   id: string;
+  ly_do: string;
+  mo_ta: string | null;
+  trang_thai: "Chờ xử lý" | "Chấp nhận" | "Từ chối";
+  phan_hoi: string | null;
+  created_at: string;
+}
+export interface SellerReturn extends ReturnRequest {
+  don_hang_id: number;
+  ma_don: string;
+  tong_thanh_toan: number;
+  nguoi_nhan: string;
+  san_pham: string;
+}
+export interface OrderDetail extends Omit<SellerOrder, "san_pham"> {
+  kenh: string;
+  ma_kh: string;
+  tinh_thanh_gui: string;
+  ma_giam_gia: string | null;
+  ngay_gui: string | null;
+  san_pham: (Omit<OrderItem, "so_sao"> & { ma_sp: string })[];
+  thanh_toan: { ngay_thanh_toan: string; so_tien: number; phuong_thuc: string; loai: string }[];
+  tra_hang: ReturnRequest | null;
+}
+export interface VoucherInput {
+  ma_code: string;
+  loai: "Phần trăm" | "Số tiền";
+  gia_tri: number;
+  giam_toi_da: number | null;
+  don_toi_thieu: number;
+  ngay_bat_dau: string;
+  ngay_ket_thuc: string;
+  so_luot_toi_da: number | null;
+}
+export interface SellerVoucher extends VoucherInput {
+  id: number;
+  dang_bat: boolean;
+  tinh_trang: "dang_chay" | "sap_toi" | "ket_thuc";
+  da_dung: number;
+  da_giam: number;
+}
+export interface SellerReview {
+  id: number;
+  so_sao: number;
+  noi_dung: string | null;
+  ngay_danh_gia: string;
+  phan_hoi: string | null;
+  san_pham_id: number;
+  ten_san_pham: string;
+  anh: string | null;
+  ma_don: string;
+  khach: string;
+}
+export interface SellerCustomer {
+  ma_kh: string;
+  ho_ten: string;
+  tinh_thanh: string;
+  so_don: number;
+  da_huy: number;
+  chi_tieu: number;
+  don_gan_nhat: string;
+}
+interface ReportTotal {
+  so_don: number;
+  da_giao: number;
+  da_huy: number;
+  tra_hang: number;
+  doanh_thu: number;
+  giam_gia: number;
+  so_khach: number;
+}
+export interface SellerReport {
+  tu: string;
+  den: string;
+  don_vi: "ngay" | "thang";
+  tong: ReportTotal;
+  ky_truoc: ReportTotal;
+  theo_moc: { moc: string; so_don: number; doanh_thu: number }[];
+  thanh_toan: { ten: string; so_don: number; doanh_thu: number }[];
+  tinh_thanh: { ten: string; so_don: number; doanh_thu: number }[];
+  ly_do_huy: { ten: string; so_don: number }[];
+  san_pham: { id: number; ma_sp: string; ten: string; so_luong: number; doanh_thu: number }[];
+}
+export interface StoreSettings {
+  id: number;
+  ma_cua_hang: string;
   ten_cua_hang: string;
   tinh_thanh: string;
-  gioi_thieu: string;
-  trang_thai: "Chờ duyệt" | "Đã duyệt" | "Từ chối";
-  ly_do: string | null;
-  created_at: string;
-  full_name: string | null;
-  email: string;
+  loai: string;
+  trang_thai: "Hoạt động" | "Tạm nghỉ" | "Bị khóa";
+  gioi_thieu: string | null;
+  anh_dai_dien: string | null;
+  ly_do_khoa: string | null;
 }
-export interface AdminUser {
-  user_id: string;
-  full_name: string | null;
-  email: string;
-  role: Role;
-  cua_hang_id: number | null;
-  ten_cua_hang: string | null;
-  ma_kh: string | null;
-  created_at: string;
-}
-export const getOverview = () => authed<Overview>("/manage/overview");
-export const getApplications = () => authed<StoreApplication[]>("/admin/applications");
-export const decideApplication = (id: string, duyet: boolean, ly_do?: string) =>
-  authed(`/admin/applications/${id}`, { method: "POST", body: { duyet, ly_do: ly_do ?? null } });
-export const getUsers = (q: string) => authed<AdminUser[]>(`/admin/users?${new URLSearchParams({ q })}`);
-export const getStoreNames = () => authed<{ id: number; ten_cua_hang: string }[]>("/admin/stores");
-export const setUserRole = (id: string, role: Role, cua_hang_id: number | null) =>
-  authed(`/admin/users/${id}/role`, { method: "PUT", body: { role, cua_hang_id } });
+const qs = (p: Record<string, string | number | boolean>) =>
+  new URLSearchParams(Object.entries(p).filter(([, v]) => v !== "" && v !== false).map(([k, v]): [string, string] => [k, String(v)]));
+
+export const getSellerOrder = (id: number) => authed<OrderDetail>(`/seller/orders/${id}`);
+export const confirmOrders = (ids: number[], don_vi_van_chuyen: string) =>
+  authed<{ xong: number; loi: { id: number; loi: string }[] }>("/seller/orders-confirm", { method: "POST", body: { ids, don_vi_van_chuyen } });
+export const setProductsStatus = (ids: number[], trang_thai: SellerProductInput["trang_thai"]) =>
+  authed<{ xong: number }>("/seller/products-status", { method: "POST", body: { ids, trang_thai } });
+export const getSellerReturns = (trang_thai: string, page: number) => authed<Paged<SellerReturn>>(`/seller/returns?${qs({ trang_thai, page })}`);
+export const answerReturn = (id: string, chap_nhan: boolean, phan_hoi: string) =>
+  authed(`/seller/returns/${id}`, { method: "POST", body: { chap_nhan, phan_hoi: phan_hoi || null } });
+export const getSellerVouchers = (tinh_trang: string, page: number) => authed<Paged<SellerVoucher>>(`/seller/vouchers?${qs({ tinh_trang, page })}`);
+export const saveSellerVoucher = (body: VoucherInput, id?: number) =>
+  authed(id ? `/seller/vouchers/${id}` : "/seller/vouchers", { method: id ? "PUT" : "POST", body });
+export const switchSellerVoucher = (id: number, bat: boolean) => authed(`/seller/vouchers/${id}/switch`, { method: "POST", body: { bat } });
+export const getSellerReviews = (so_sao: string, chua_tra_loi: boolean, page: number) =>
+  authed<Paged<SellerReview> & { phan_bo_sao: Record<string, number> }>(`/seller/reviews?${qs({ so_sao, chua_tra_loi, page })}`);
+export const replyReview = (id: number, noi_dung: string) => authed(`/seller/reviews/${id}/reply`, { method: "POST", body: { noi_dung } });
+export const getSellerCustomers = (q: string, sap_xep: string, page: number) => authed<Paged<SellerCustomer>>(`/seller/customers?${qs({ q, sap_xep, page })}`);
+export const getSellerReport = (tu: string, den: string) => authed<SellerReport>(`/seller/report?${qs({ tu, den })}`);
+export const getStoreSettings = () => authed<StoreSettings>("/seller/store");
+export const saveStoreSettings = (body: { ten_cua_hang: string; tinh_thanh: string; gioi_thieu: string; anh_dai_dien: string; tam_nghi: boolean }) =>
+  authed<StoreSettings>("/seller/store", { method: "PUT", body });
 
 const VND = new Intl.NumberFormat("vi-VN");
 export const formatVnd = (n: number) => `${VND.format(Math.round(n))}₫`;

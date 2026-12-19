@@ -13,7 +13,7 @@ import SearchBox from "@/components/SearchBox";
 import { signOut, useAccount } from "@/lib/account";
 import { useCart } from "@/lib/cart";
 import { useLiked } from "@/lib/saved";
-import { ASSISTANT_URL } from "@/lib/shop";
+import { ADMIN_URL, ASSISTANT_URL } from "@/lib/shop";
 import { useDismiss } from "@/lib/use-load";
 
 const LINKS: [string, string][] = [
@@ -84,9 +84,9 @@ export default function Header() {
       <div className="bg-brand text-white [&_:focus-visible]:outline-white">
         <div className="wrap flex h-8 items-center gap-5 text-[0.8125rem]">
           {staff ? (
-            <Link href="/quan-ly" className="font-semibold hover:underline">
-              Quản lý sàn
-            </Link>
+            <a href={ADMIN_URL} className="font-semibold hover:underline">
+              Trang quản trị
+            </a>
           ) : (
             <Link href="/kenh-nguoi-ban" className="flex items-center gap-1.5 font-semibold hover:underline">
               <Icon name="store" size={15} /> Kênh người bán

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import AccountMenu from "@/components/AccountMenu";
 import Icon from "@/components/Icon";
 import Logo from "@/components/Logo";
@@ -69,6 +69,12 @@ export default function Workspace<T extends string>({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // Điện thoại: menu cuộn ngang, đưa mục đang mở vào tầm nhìn.
+    const on = nav.current?.querySelector<HTMLElement>("[aria-current]");
+    if (on) nav.current?.scrollTo({ left: on.offsetLeft - 48 });
+  }, [at]);
   return (
     <>
       <WorkBar name={name} />
@@ -76,7 +82,7 @@ export default function Workspace<T extends string>({
         <aside className="border-line bg-card max-lg:sticky max-lg:top-15 max-lg:z-20 max-lg:border-b lg:w-58 lg:shrink-0 lg:border-r">
           <div className="lg:sticky lg:top-15 lg:p-3">
             {owner && <div className="px-3 pt-2 pb-4 max-lg:hidden">{owner}</div>}
-            <nav aria-label={name} className="no-scrollbar flex overflow-x-auto lg:flex-col lg:gap-1">
+            <nav ref={nav} aria-label={name} className="no-scrollbar relative flex overflow-x-auto lg:flex-col lg:gap-1">
               {items.map((i) => (
                 <button
                   key={i.key}

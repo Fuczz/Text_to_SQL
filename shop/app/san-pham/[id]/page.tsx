@@ -11,8 +11,9 @@ import Quantity from "@/components/Quantity";
 import Shelf, { GRID, RecentlySeen } from "@/components/Shelf";
 import { toast } from "@/components/Toast";
 import { addToCart } from "@/lib/cart";
-import { discountPercent, formatSold, formatVnd, FREESHIP_FROM, getProduct, getStore, getVouchers, shortVnd, type ProductDetail } from "@/lib/shop";
+import { discountPercent, formatSold, formatVnd, getProduct, getStore, getVouchers, shortVnd, type ProductDetail } from "@/lib/shop";
 import { markSeen } from "@/lib/saved";
+import { useConfig } from "@/lib/config";
 import { useLoad, useTitle } from "@/lib/use-load";
 
 const DATE = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -116,6 +117,7 @@ function Description({ p }: { p: ProductDetail }) {
 function Buy({ p }: { p: ProductDetail }) {
   const router = useRouter();
   const [n, setN] = useState(1);
+  if (p.trang_thai_cua_hang !== "Hoạt động") return <p className="mt-6 rounded-md bg-paper px-4 py-3 font-semibold">Cửa hàng đang tạm nghỉ, chưa nhận đơn mới.</p>;
   if (p.ton_kho <= 0 || p.trang_thai !== "Đang bán") return <p className="mt-6 rounded-md bg-paper px-4 py-3 font-semibold">Sản phẩm tạm hết hàng.</p>;
   return (
     <>
@@ -252,6 +254,12 @@ function Reviews({ p }: { p: ProductDetail }) {
                   <time className="text-muted">{DATE.format(new Date(r.ngay_danh_gia))}</time>
                 </div>
                 {r.noi_dung && <p className="mt-1">{r.noi_dung}</p>}
+                {r.phan_hoi && (
+                  <p className="mt-2 rounded-md bg-paper px-3.5 py-2.5">
+                    <b className="block text-xs">{p.ten_cua_hang} trả lời</b>
+                    {r.phan_hoi}
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -265,6 +273,7 @@ function Reviews({ p }: { p: ProductDetail }) {
 export default function ProductPage() {
   const id = Number(useParams<{ id: string }>().id);
   const { data: p, error, retry } = useLoad(`p${id}`, () => getProduct(id));
+  const ship = useConfig();
   useTitle(p?.ten_san_pham);
   useEffect(() => {
     if (p) markSeen(p.id);
@@ -337,7 +346,7 @@ export default function ProductPage() {
             <dt className="text-muted">Thời gian</dt>
             <dd>2 ngày nếu cùng tỉnh, 4 ngày nếu khác tỉnh, tính từ lúc cửa hàng gửi</dd>
             <dt className="text-muted">Phí giao</dt>
-            <dd>{p.gia_niem_yet >= FREESHIP_FROM ? "Miễn phí" : `Từ ${formatVnd(15_000)}, miễn phí khi mua từ ${formatVnd(FREESHIP_FROM)} cùng cửa hàng`}</dd>
+            <dd>{p.gia_niem_yet >= ship.mien_phi_giao_tu ? "Miễn phí" : `Từ ${formatVnd(ship.phi_giao_cung_tinh)}, miễn phí khi mua từ ${formatVnd(ship.mien_phi_giao_tu)} cùng cửa hàng`}</dd>
             {p.thuong_hieu && (
               <>
                 <dt className="text-muted">Thương hiệu</dt>

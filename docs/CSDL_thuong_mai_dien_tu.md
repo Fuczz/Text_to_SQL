@@ -9,7 +9,7 @@ vẫn chạy trên Postgres/Supabase. Cơ chế an toàn giữ nguyên: role `re
 
 ## Cách chạy
 
-1. `supabase/migrations/001_setup.sql` (nếu chưa chạy), `002_thuong_mai_dien_tu.sql`, rồi `003_san_pham_that_va_mua_ban.sql`.
+1. `supabase/migrations/001_setup.sql` (nếu chưa chạy), `002_thuong_mai_dien_tu.sql`, `003_san_pham_that_va_mua_ban.sql`, rồi `004_van_hanh_san.sql`.
    File 002 **xóa toàn bộ schema `demo` cũ**, đổi vai trò trong `app.profiles` và có thể chạy lại nhiều lần.
 2. `python data/seed/seed.py`: nạp dữ liệu, dùng `APP_DATABASE_URL` (user postgres).
 3. `data/seed/kiem_tra.sql`: phần 1 phải toàn số 0.
@@ -109,21 +109,37 @@ Ngoài 10 bảng `demo`, migration 003 thêm 3 bảng trong schema `app`. AI và
 Đường ghi và đường AI tách hẳn nhau: SQL ghi do backend viết sẵn, có tham số, chạy bằng `app_engine`.
 SQL do AI sinh vẫn chỉ chạy bằng `readonly_ai` trong transaction chỉ đọc.
 
+### Vận hành sàn (migration 004)
+
+Chỉ thêm bảng và cột, không xóa hay đổi tên gì. Chạy lại nhiều lần không sao. **Phải chạy trước khi bật backend mới.**
+
+| Nơi | Thêm |
+|---|---|
+| `demo.cua_hang` | `trang_thai` (Hoạt động, Tạm nghỉ, Bị khóa), `gioi_thieu`, `anh_dai_dien`, `ly_do_khoa` |
+| `demo.san_pham` | trạng thái `Bị khóa`, cột `ly_do_khoa` |
+| `demo.danh_gia` | `phan_hoi`, `ngay_phan_hoi`, `an` (đánh giá bị ẩn thì AI cũng không đọc được) |
+| `demo.ma_giam_gia` | `dang_bat`, `so_luot_toi_da` |
+| `app.profiles` | `bi_khoa`, `ly_do_khoa`: tài khoản bị khóa nhận 403 ở mọi API |
+| `app.yeu_cau_tra_hang` | Yêu cầu trả hàng: chờ xử lý, chấp nhận, từ chối |
+| `app.nhat_ky_quan_tri` | Ai đã làm gì ở trang quản trị |
+| `app.cai_dat` | Phí giao, mức miễn phí giao, số câu hỏi AI mỗi ngày |
+
 ### Ai làm được gì
 
 | | Khách vãng lai | Khách hàng | Người bán | Quản lý | Admin |
 |---|:-:|:-:|:-:|:-:|:-:|
 | Xem hàng, giỏ hàng | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Đặt, hủy đơn, xác nhận nhận hàng, đánh giá | | ✓ | ✓ (trừ hàng của mình) | | |
+| Đặt, hủy, trả hàng, xác nhận nhận hàng, đánh giá | | ✓ | ✓ (trừ hàng của mình) | | |
 | Xin mở cửa hàng | | ✓ | | | |
-| Sản phẩm và đơn của cửa hàng mình | | | ✓ | | |
+| Sản phẩm, đơn, trả hàng, mã giảm giá, đánh giá, khách của cửa hàng mình | | | ✓ | | |
 | Số liệu tổng hợp toàn sàn | | | | ✓ | ✓ |
-| Duyệt cửa hàng, đổi vai trò | | | | | ✓ |
+| Đơn, sản phẩm, cửa hàng, khách, mã, đánh giá, tài khoản, cài đặt toàn sàn | | | | | ✓ |
 
 - Ai đăng ký cũng thành `khach_hang` (trigger `app.handle_new_user`). Trình duyệt không tự chọn vai trò được.
 - Giá, phí giao, voucher luôn tính lại từ CSDL. Sản phẩm bị khóa dòng khi đặt, nên không bán quá tồn kho.
 - Hủy được khi đơn còn "Chờ xác nhận"; hủy thì trả hàng về kho và ghi hoàn tiền nếu đã thanh toán.
-- Phí giao: miễn phí từ 300.000đ mỗi cửa hàng, dưới mức đó 15.000đ cùng tỉnh, 30.000đ khác tỉnh.
+- Trả hàng được trong 7 ngày sau khi nhận. Cửa hàng hoặc admin chấp nhận thì hàng về kho và ghi hoàn tiền.
+- Phí giao mặc định: miễn phí từ 300.000đ mỗi cửa hàng, dưới mức đó 15.000đ cùng tỉnh, 30.000đ khác tỉnh. Admin đổi được ở trang Cài đặt.
 - **Thanh toán chỉ mô phỏng**: ghi một dòng `thanh_toan`, không có cổng thanh toán, không hỏi số thẻ.
 
 ### API
@@ -131,17 +147,21 @@ SQL do AI sinh vẫn chỉ chạy bằng `readonly_ai` trong transaction chỉ �
 | Nhóm | File | Đường dẫn |
 |---|---|---|
 | Xem hàng | `backend/app/api/shop.py` | `GET /shop/categories`, `/shop/products`, `/shop/products/{id}`, `/shop/stores/{id}`, `/shop/vouchers`, `/shop/malls`, `/shop/my-orders` |
-| Mua hàng | `backend/app/api/market.py` | `GET, PUT /shop/account`; `POST /shop/quote`, `/shop/orders`, `/shop/orders/{id}/cancel`, `/shop/orders/{id}/received`, `/shop/reviews`, `/shop/seller-application` |
+| Mua hàng | `backend/app/api/market.py` | `GET, PUT /shop/account`; `POST /shop/quote`, `/shop/orders`, `/shop/orders/{id}/cancel`, `/shop/orders/{id}/received`, `/shop/orders/{id}/return`, `/shop/reviews`, `/shop/seller-application`; `GET /shop/returns`, `/shop/config` |
 | Người bán | `backend/app/api/manage.py` | `GET /seller/summary`, `/seller/orders`, `/seller/products`; `POST /seller/orders/{id}`, `/seller/products`; `PUT /seller/products/{id}` |
-| Quản lý | `manage.py` | `GET /manage/overview` |
+| Người bán, vận hành | `seller.py` | `/seller/orders/{id}`, `/seller/orders-confirm`, `/seller/returns`, `/seller/products-status`, `/seller/vouchers`, `/seller/reviews`, `/seller/customers`, `/seller/report`, `/seller/store` |
+| Quản lý | `manage.py`, `admin.py` | `GET /manage/overview`, `/admin/report` |
 | Admin | `manage.py` | `GET /admin/applications`, `/admin/users`, `/admin/stores`; `POST /admin/applications/{id}`; `PUT /admin/users/{id}/role` |
+| Admin, vận hành | `admin.py` | `/admin/todo`, `/admin/orders`, `/admin/returns`, `/admin/products`, `/admin/store-list`, `/admin/stores/{id}`, `/admin/customers`, `/admin/categories`, `/admin/vouchers`, `/admin/reviews`, `/admin/users/{id}/lock`, `/admin/audit`, `/admin/settings`, `/admin/ai/overview`, `/admin/ai/logs` |
+
+Phần dùng chung của người bán và admin (phân trang, mã giảm giá, trả hàng, báo cáo, nhật ký) nằm ở `ops.py`. Xem đủ tham số ở `/docs` của backend.
 
 `GET /shop/products` nhận thêm `ids` (tối đa 48 mã). `GET /seller/products` nhận thêm `loc`: `dang_ban`, `sap_het`, `ngung_ban`.
 `GET /seller/summary` trả thêm `theo_ngay`, `ban_chay`, `can_nhap`, `doanh_thu_cung_ky`.
 
 Dữ liệu công khai được nhớ tạm 5 phút trong backend và được xóa ngay khi có thao tác ghi. Quá 5 phút thì trả bản cũ và tải bản mới ở nền. Chạy lại `seed.py` thì khởi động lại backend.
 
-Test phân quyền và mua bán: `backend/tests/test_market.py`. Test ghi dữ liệu nên chỉ chạy với CSDL thử ở máy mình
+Test phân quyền và mua bán: `backend/tests/test_market.py`, `test_operations.py`. Test ghi dữ liệu nên chỉ chạy với CSDL thử ở máy mình
 (đặt `TEST_DATABASE_URL`), không có biến này thì bỏ qua.
 
 ## Web cửa hàng Chợ Mây (`shop/`, port 3001)
@@ -156,13 +176,26 @@ Test phân quyền và mua bán: `backend/tests/test_market.py`. Test ghi dữ l
 | `/mo-cua-hang` | khách hàng |
 | `/yeu-thich` | mọi người (lưu trong trình duyệt) |
 | `/kenh-nguoi-ban` | người bán; người khác thấy trang giới thiệu và nút mở cửa hàng |
-| `/quan-ly` | quản lý; thêm mục duyệt cửa hàng và tài khoản cho admin |
+| `/kenh-nguoi-ban/phieu?don=1,2` | người bán: in phiếu giao hàng |
 
 Ảnh hỏng thì `shop/components/ProductArt.tsx` vẽ hình thay theo loại hàng. Giỏ hàng nằm trong trình duyệt cho tới khi đặt.
 
-### Trợ lý số liệu trong Chợ Mây
+## Web quản trị (`admin/`, port 3002)
 
-Nút "Hỏi số liệu" có ở `/kenh-nguoi-ban` và `/quan-ly` (`shop/components/Assistant.tsx`), gọi cùng `POST /ask` với web trợ lý.
+Ứng dụng Next.js riêng. Đăng nhập bằng tài khoản có sẵn, không có trang đăng ký. `/quan-ly` ở port 3001 cũ chuyển hướng sang đây.
+
+| Nhóm | Trang |
+|---|---|
+| Vận hành | `/` tổng quan, `/don-hang`, `/tra-hang`, `/danh-gia` |
+| Hàng hóa, cửa hàng | `/san-pham`, `/danh-muc`, `/cua-hang`, `/duyet-cua-hang`, `/ma-giam-gia` |
+| Khách và số liệu | `/khach-hang`, `/bao-cao`, `/tro-ly` (lượt hỏi AI) |
+| Hệ thống | `/tai-khoan`, `/nhat-ky`, `/cai-dat` |
+
+Vai trò `quan_ly` chỉ mở được `/` và `/bao-cao`; API cũng chặn các phần còn lại.
+
+### Trợ lý số liệu
+
+Nút "Hỏi số liệu" có ở `/kenh-nguoi-ban` (`shop/components/Assistant.tsx`) và web quản trị (`admin/components/Assistant.tsx`), gọi cùng `POST /ask` với web trợ lý.
 
 - Prompt sinh SQL có thêm phần người hỏi (vai trò, cửa hàng), nên người bán hỏi "của tôi" là hiểu đúng cửa hàng. Phần này chỉ giúp AI hiểu câu hỏi; chặn dữ liệu vẫn do guard và RLS.
 - `AskRequest.conversation_id` (UUID, không bắt buộc) do trình duyệt tạo. Backend lấy 3 lượt gần nhất để hiểu câu hỏi nối tiếp; dùng mã của người khác thì nhận 404.

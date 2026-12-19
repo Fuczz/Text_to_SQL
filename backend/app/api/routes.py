@@ -6,8 +6,8 @@ from sqlalchemy import text
 
 from ai.semantic import load_semantic_layer
 from ai.types import Turn, UserContext
+from backend.app.api.market import load_settings
 from backend.app.auth import get_current_user, require_admin
-from backend.app.config import settings
 from backend.app.db import app_engine
 from backend.app.schemas import AskRequest, AskResponse, FeedbackRequest
 from backend.app.services import ask_service
@@ -44,10 +44,11 @@ def _check_daily_limit(user: UserContext) -> None:
             ),
             {"uid": user.user_id},
         ).scalar_one()
-    if used >= settings.daily_question_limit:
+        limit = load_settings(conn)["cau_hoi_moi_ngay"]
+    if used >= limit:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đã dùng hết {settings.daily_question_limit} câu hỏi hôm nay.",
+            detail=f"Bạn đã dùng hết {limit} câu hỏi hôm nay.",
         )
 
 

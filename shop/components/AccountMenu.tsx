@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import Icon from "@/components/Icon";
 import { signOut } from "@/lib/account";
-import { ROLE_LABEL, type Account } from "@/lib/shop";
+import { ADMIN_URL, ROLE_LABEL, type Account } from "@/lib/shop";
 import { useDismiss } from "@/lib/use-load";
 
 function menuFor(a: Account): [string, string][] {
@@ -13,7 +13,7 @@ function menuFor(a: Account): [string, string][] {
   if (a.role === "khach_hang" || a.role === "nguoi_ban") items.push(["/don-hang", "Đơn mua"]);
   items.push(["/yeu-thich", "Đã thích"]);
   if (a.role === "nguoi_ban") items.push(["/kenh-nguoi-ban", "Kênh người bán"]);
-  if (a.role === "quan_ly" || a.role === "admin") items.push(["/quan-ly", "Quản lý sàn"]);
+  if (a.role === "quan_ly" || a.role === "admin") items.push([ADMIN_URL, "Trang quản trị"]);
   return items;
 }
 

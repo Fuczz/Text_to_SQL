@@ -52,11 +52,13 @@ def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(_be
     user_id = claims.get("sub")
     with app_engine.connect() as conn:
         profile = conn.execute(
-            text("SELECT role, cua_hang_id, ma_kh FROM app.profiles WHERE user_id = :uid"),
+            text("SELECT role, cua_hang_id, ma_kh, bi_khoa, ly_do_khoa FROM app.profiles WHERE user_id = :uid"),
             {"uid": user_id},
         ).mappings().first()
     if profile is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Tài khoản chưa có hồ sơ trong app.profiles")
+    if profile["bi_khoa"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Tài khoản đã bị khóa. Lý do: {profile['ly_do_khoa'] or 'không ghi'}")
 
     return UserContext(
         user_id=user_id,

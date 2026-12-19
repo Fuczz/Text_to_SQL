@@ -24,6 +24,7 @@ tables:
       tinh_thanh:    {type: text, description: "Tỉnh/thành nơi cửa hàng gửi hàng, ví dụ 'TP. Hồ Chí Minh', 'Hà Nội'"}
       loai:          {type: text, description: "'Mall' (chính hãng) hoặc 'Thường'"}
       ngay_tham_gia: {type: date, description: "Ngày cửa hàng tham gia sàn"}
+      trang_thai:    {type: text, description: "'Hoạt động', 'Tạm nghỉ' hoặc 'Bị khóa'"}
 
   san_pham:
     description: "Sản phẩm đang hoặc đã từng bán; mỗi sản phẩm thuộc một cửa hàng và một danh mục cấp 2"
@@ -40,7 +41,7 @@ tables:
       hinh_anh:     {type: "text[]", description: "Danh sách link ảnh; không đưa vào kết quả trừ khi được hỏi"}
       ton_kho:      {type: int,     description: "Số lượng còn trong kho hiện tại"}
       ngay_dang:    {type: date,    description: "Ngày đăng bán"}
-      trang_thai:   {type: text,    description: "'Đang bán' hoặc 'Ngừng bán'"}
+      trang_thai:   {type: text,    description: "'Đang bán', 'Ngừng bán' (người bán tự ẩn) hoặc 'Bị khóa' (sàn gỡ)"}
 
   khach_hang:
     description: "Khách hàng (người mua) đã đăng ký tài khoản"
@@ -67,6 +68,8 @@ tables:
       ngay_bat_dau:  {type: date,    description: "Ngày bắt đầu hiệu lực"}
       ngay_ket_thuc: {type: date,    description: "Ngày hết hiệu lực"}
       cua_hang_id:   {type: int,     fk: cua_hang.id, description: "Cửa hàng phát hành; NULL = sàn phát hành"}
+      dang_bat:      {type: boolean, description: "Mã còn bật hay đã tắt; mã dùng được khi đang bật và còn hạn"}
+      so_luot_toi_da: {type: int,    description: "Số lượt dùng tối đa; NULL = không giới hạn"}
 
   don_hang:
     description: "Đơn hàng; mỗi đơn của một khách tại đúng một cửa hàng"
@@ -127,6 +130,7 @@ tables:
       noi_dung:      {type: text,     description: "Nhận xét ngắn"}
       co_hinh_anh:   {type: boolean,  description: "Có kèm hình ảnh hay không"}
       ngay_danh_gia: {type: date,     description: "Ngày đánh giá"}
+      phan_hoi:      {type: text,     description: "Câu trả lời của cửa hàng; NULL nếu chưa trả lời"}
 
   v_don_hang:
     description: "VIEW đơn hàng nối sẵn tên cửa hàng, có cột ngày, tháng và doanh_thu; ưu tiên dùng khi hỏi về đơn"
