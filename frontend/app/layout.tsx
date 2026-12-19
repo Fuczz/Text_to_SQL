@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
+import { Be_Vietnam_Pro } from "next/font/google";
 import type { ReactNode } from "react";
+import Backdrop from "@/components/Backdrop";
+import { MOTION_SCRIPT } from "@/lib/motion-script";
 import "./globals.css";
+
+const beVietnam = Be_Vietnam_Pro({
+  subsets: ["vietnamese", "latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-be-vietnam",
+});
 
 export const metadata: Metadata = {
   title: "Trợ lý Text-to-SQL",
@@ -9,8 +18,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="vi">
-      <body className="min-h-screen bg-slate-50 text-slate-900">{children}</body>
+    <html lang="vi" className={beVietnam.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: MOTION_SCRIPT }} />
+      </head>
+      <body className="min-h-dvh">
+        <Backdrop />
+        {children}
+      </body>
     </html>
   );
 }

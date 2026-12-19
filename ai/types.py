@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal, Optional
 
-ROLES = ("admin", "lanh_dao", "can_bo_khoa", "sinh_vien")
+ROLES = ("admin", "quan_ly", "nguoi_ban", "khach_hang")
 
 
 @dataclass
@@ -13,8 +13,8 @@ class UserContext:
     role: str
     # None = được hỏi mọi bảng có trong semantic layer; list = chỉ các bảng này.
     allowed_tables: Optional[list[str]]
-    khoa_id: Optional[int] = None   # dùng cho vai trò can_bo_khoa (RLS)
-    ma_sv: Optional[str] = None     # dùng cho vai trò sinh_vien (RLS)
+    cua_hang_id: Optional[int] = None   # dùng cho vai trò nguoi_ban (RLS)
+    ma_kh: Optional[str] = None         # dùng cho vai trò khach_hang (RLS)
 
 
 @dataclass

@@ -4,6 +4,7 @@
 !.env.example
 frontend/.env.local
 !frontend/.env.local.example
+!shop/.env.local.example
 
 # Python
 __pycache__/
@@ -17,6 +18,9 @@ node_modules/
 frontend/.next/
 frontend/out/
 frontend/next-env.d.ts
+shop/.next/
+shop/out/
+shop/next-env.d.ts
 
 # Kết quả đánh giá chi tiết
 eval/results/
@@ -25,3 +29,6 @@ eval/results/
 .DS_Store
 .idea/
 .vscode/
+*.tsbuildinfo
+# Bản sao lưu CSDL (có dữ liệu tài khoản)
+backups/

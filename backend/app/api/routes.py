@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 
 from ai.semantic import load_semantic_layer
-from ai.types import UserContext
+from ai.types import Turn, UserContext
 from backend.app.auth import get_current_user, require_admin
 from backend.app.config import settings
 from backend.app.db import app_engine
@@ -29,8 +29,8 @@ def me(user: UserContext = Depends(get_current_user)) -> dict:
     return {
         "user_id": user.user_id,
         "role": user.role,
-        "khoa_id": user.khoa_id,
-        "ma_sv": user.ma_sv,
+        "cua_hang_id": user.cua_hang_id,
+        "ma_kh": user.ma_kh,
         "allowed_tables": user.allowed_tables,
     }
 
@@ -51,12 +51,35 @@ def _check_daily_limit(user: UserContext) -> None:
         )
 
 
+def _open_conversation(cid: str, user: UserContext) -> list[Turn]:
+    """Tạo cuộc trò chuyện nếu chưa có, trả về 3 lượt gần nhất (cũ trước). Không đọc được của người khác."""
+    with app_engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO app.conversations (id, user_id) VALUES (:cid, :uid) ON CONFLICT (id) DO NOTHING"),
+            {"cid": cid, "uid": user.user_id},
+        )
+        owner = conn.execute(text("SELECT user_id FROM app.conversations WHERE id = :cid"), {"cid": cid}).scalar_one()
+        if str(owner) != user.user_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không tìm thấy cuộc trò chuyện")
+        rows = conn.execute(
+            text(
+                "SELECT question, sql FROM app.query_logs"
+                " WHERE conversation_id = :cid AND status IN ('ok', 'needs_clarification')"
+                " ORDER BY created_at DESC LIMIT 3"
+            ),
+            {"cid": cid},
+        ).all()
+    return [Turn(question=q, sql=sql) for q, sql in reversed(rows)]
+
+
 @router.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest, user: UserContext = Depends(get_current_user)) -> AskResponse:
     if user.role != "admin":
         _check_daily_limit(user)
-    # TODO (Người 2): nạp các lượt hỏi trước của req.conversation_id để AI hiểu câu hỏi nối tiếp.
-    return ask_service.ask(req.question, user, history=[])
+    if req.conversation_id is None:
+        return ask_service.ask(req.question, user, history=[])
+    cid = str(req.conversation_id)
+    return ask_service.ask(req.question, user, history=_open_conversation(cid, user), conversation_id=cid)
 
 
 @router.get("/history")

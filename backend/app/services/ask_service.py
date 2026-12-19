@@ -31,18 +31,18 @@ def _infer_chart(columns: list[dict]) -> Optional[dict[str, Any]]:
 
 
 def _log(user: UserContext, question: str, resp: AskResponse, attempts: int,
-         latency_ms: int, blocked_reason: Optional[str]) -> Optional[str]:
+         latency_ms: int, blocked_reason: Optional[str], conversation_id: Optional[str]) -> Optional[str]:
     try:
         with app_engine.begin() as conn:
             query_id = conn.execute(
                 text(
                     "INSERT INTO app.query_logs"
-                    " (user_id, question, sql, status, blocked_reason, attempts, latency_ms, model, tokens)"
-                    " VALUES (:uid, :q, :sql, :status, :reason, :attempts, :latency, :model, :tokens)"
+                    " (user_id, conversation_id, question, sql, status, blocked_reason, attempts, latency_ms, model, tokens)"
+                    " VALUES (:uid, :cid, :q, :sql, :status, :reason, :attempts, :latency, :model, :tokens)"
                     " RETURNING id"
                 ),
                 {
-                    "uid": user.user_id, "q": question, "sql": resp.sql, "status": resp.status,
+                    "uid": user.user_id, "cid": conversation_id, "q": question, "sql": resp.sql, "status": resp.status,
                     "reason": blocked_reason, "attempts": attempts, "latency": latency_ms,
                     "model": resp.meta.get("model"), "tokens": resp.meta.get("tokens"),
                 },
@@ -53,7 +53,8 @@ def _log(user: UserContext, question: str, resp: AskResponse, attempts: int,
         return None
 
 
-def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None) -> AskResponse:
+def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
+        conversation_id: Optional[str] = None) -> AskResponse:
     started = time.perf_counter()
     attempts = 1
     tokens = 0
@@ -63,7 +64,7 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None) 
         meta = dict(result.meta)
         meta.update(attempts=attempts, tokens=tokens, latency_ms=int((time.perf_counter() - started) * 1000))
         resp = AskResponse(meta=meta, **fields)
-        resp.query_id = _log(user, question, resp, attempts, meta["latency_ms"], blocked_reason)
+        resp.query_id = _log(user, question, resp, attempts, meta["latency_ms"], blocked_reason, conversation_id)
         return resp
 
     result: AIResult = pipeline.generate_sql(question, user, history or [])

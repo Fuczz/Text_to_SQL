@@ -52,7 +52,7 @@ def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(_be
     user_id = claims.get("sub")
     with app_engine.connect() as conn:
         profile = conn.execute(
-            text("SELECT role, khoa_id, ma_sv FROM app.profiles WHERE user_id = :uid"),
+            text("SELECT role, cua_hang_id, ma_kh FROM app.profiles WHERE user_id = :uid"),
             {"uid": user_id},
         ).mappings().first()
     if profile is None:
@@ -62,8 +62,8 @@ def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(_be
         user_id=user_id,
         role=profile["role"],
         allowed_tables=allowed_tables_for_role(profile["role"]),
-        khoa_id=profile["khoa_id"],
-        ma_sv=profile["ma_sv"],
+        cua_hang_id=profile["cua_hang_id"],
+        ma_kh=profile["ma_kh"],
     )
 
 

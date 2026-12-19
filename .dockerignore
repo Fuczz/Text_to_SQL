@@ -1,0 +1,13 @@
+# Không đưa bí mật và file thừa vào image backend
+.env
+.env.*
+.git
+.github
+.claude
+.venv
+venv
+**/__pycache__
+.pytest_cache
+frontend
+eval
+supabase

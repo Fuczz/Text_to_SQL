@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any, Literal, Optional
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -10,7 +11,8 @@ AskStatus = Literal["ok", "needs_clarification", "blocked", "error"]
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
-    conversation_id: Optional[str] = None
+    # UUID do giao diện tự sinh cho mỗi cuộc trò chuyện; gửi lại ở các câu sau để hỏi nối tiếp.
+    conversation_id: Optional[UUID] = None
 
 
 class Column(BaseModel):

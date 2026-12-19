@@ -6,7 +6,7 @@
 
 Cấu hình trong .env:
     LLM_PRIMARY_MODEL=gemini/<tên model>     (cú pháp LiteLLM: <nhà cung cấp>/<model>)
-    LLM_FALLBACK_MODEL=openai/<tên model>
+    LLM_FALLBACK_MODEL=openai/<tên model>    (nhiều model: cách nhau bằng dấu phẩy)
     GEMINI_API_KEY=...   OPENAI_API_KEY=...  (LiteLLM tự đọc)
 """
 from __future__ import annotations
@@ -39,8 +39,9 @@ class LLMResponse:
 
 
 def configured_models() -> list[str]:
-    models = [os.getenv("LLM_PRIMARY_MODEL", "").strip(), os.getenv("LLM_FALLBACK_MODEL", "").strip()]
-    return [m for m in models if m]
+    """Model chính rồi tới các model dự phòng (cách nhau bằng dấu phẩy), theo thứ tự thử."""
+    names = [os.getenv("LLM_PRIMARY_MODEL", ""), *os.getenv("LLM_FALLBACK_MODEL", "").split(",")]
+    return list(dict.fromkeys(n.strip() for n in names if n.strip()))
 
 
 def chat(

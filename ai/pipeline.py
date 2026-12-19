@@ -71,6 +71,21 @@ def _fmt_history(history: Optional[list[Turn]]) -> str:
     return "\n".join(f"- {t.question}" + (f"\n  SQL: {t.sql}" if t.sql else "") for t in history[-3:])
 
 
+def _fmt_user(ctx: UserContext) -> str:
+    """Người hỏi là ai, để hiểu đúng "của tôi". Chỉ giúp viết SQL đúng ý; quyền xem dữ liệu do RLS quyết định."""
+    if ctx.role == "nguoi_ban" and ctx.cua_hang_id is not None:
+        return (
+            f"Người bán, chủ cửa hàng có cua_hang_id = {int(ctx.cua_hang_id)}. "
+            f'"Của tôi", "shop tôi", "cửa hàng mình" hoặc câu hỏi không nêu cửa hàng nào: lọc cua_hang_id = {int(ctx.cua_hang_id)}. '
+            "Người này không xem được đơn hàng và doanh thu của cửa hàng khác; nếu họ hỏi tới, trả về needs_clarification và nói rõ điều đó."
+        )
+    if ctx.role == "khach_hang" and re.fullmatch(r"[A-Za-z0-9]+", ctx.ma_kh or ""):
+        return f"Khách hàng có ma_kh = '{ctx.ma_kh}'. \"Của tôi\", \"tôi đã mua\": lọc ma_kh = '{ctx.ma_kh}'. Người này chỉ xem được đơn của chính mình."
+    if ctx.role in ("admin", "quan_ly"):
+        return 'Người quản lý toàn sàn. "Của tôi", "sàn mình" nghĩa là toàn bộ các cửa hàng.'
+    return "(không rõ)"
+
+
 def _call(user_prompt: str, model: Optional[str]) -> AIResult:
     try:
         resp = llm_gateway.chat(_prompt("system.md"), user_prompt, model=model, json_mode=True)
@@ -94,6 +109,7 @@ def generate_sql(
         schema=semantic.render_schema(tables),
         examples=_fmt_examples(retrieve_examples(question, k=5)),
         history=_fmt_history(history),
+        user=_fmt_user(user_ctx),
         question=question,
     )
     return _call(user_prompt, model)
@@ -109,6 +125,7 @@ def repair_sql(
 ) -> AIResult:
     user_prompt = Template(_prompt("repair_sql.md")).safe_substitute(
         schema=semantic.render_schema(user_ctx.allowed_tables),
+        user=_fmt_user(user_ctx),
         question=question,
         bad_sql=bad_sql,
         error=error,
