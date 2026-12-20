@@ -15,6 +15,7 @@ class UserContext:
     allowed_tables: Optional[list[str]]
     cua_hang_id: Optional[int] = None   # dùng cho vai trò nguoi_ban (RLS)
     ma_kh: Optional[str] = None         # dùng cho vai trò khach_hang (RLS)
+    approval_tables: list[str] = field(default_factory=list)   # bảng nhạy cảm: hỏi được, nhưng phải có người duyệt
 
 
 @dataclass
@@ -31,4 +32,5 @@ class AIResult:
     explanation: Optional[str] = None
     chart_hint: Optional[dict[str, Any]] = None   # {"type": "bar"|"line", "x": "...", "y": "..."}
     clarification: Optional[str] = None
+    suggestions: list[str] = field(default_factory=list)   # câu hỏi có thể hỏi tiếp
     meta: dict[str, Any] = field(default_factory=dict)  # model, tokens, độ trễ...

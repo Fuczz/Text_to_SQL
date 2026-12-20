@@ -1,9 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { AskStep } from "@/lib/api";
+
+const STEP: Record<AskStep, string> = {
+  viet_sql: "Đang hiểu câu hỏi và viết SQL...",
+  kiem_duyet: "Đang kiểm duyệt câu SQL...",
+  chay: "Đang truy vấn dữ liệu...",
+  sua_loi: "Câu SQL bị lỗi, AI đang sửa lại...",
+  doc_ket_qua: "Đang đọc kết quả...",
+};
 
 /** Thẻ chờ: khung xương của câu trả lời và số giây đã chờ thật. */
-export default function Thinking() {
+export default function Thinking({ step }: { step?: AskStep }) {
   const [seconds, setSeconds] = useState(0);
 
   useEffect(() => {
@@ -20,7 +29,7 @@ export default function Thinking() {
           <i />
           <i />
         </span>
-        <p role="status">Đang sinh và kiểm duyệt truy vấn...</p>
+        <p role="status">{step ? STEP[step] : "Đang gửi câu hỏi..."}</p>
         <span className="ml-auto tabular-nums text-muted" aria-hidden>
           {seconds}s
         </span>

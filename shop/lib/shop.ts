@@ -539,7 +539,7 @@ export const discountPercent = (p: { gia_niem_yet: number; gia_goc: number | nul
 
 export interface Answer {
   query_id: string | null;
-  status: "ok" | "needs_clarification" | "blocked" | "error";
+  status: "ok" | "needs_clarification" | "needs_approval" | "blocked" | "error";
   clarification: string | null;
   sql: string | null;
   explanation: string | null;
@@ -547,6 +547,9 @@ export interface Answer {
   rows: unknown[][];
   chart: { type: string; x: string; y: string } | null;
   warnings: string[];
+  insight?: string | null;
+  anomalies?: { text: string }[];
+  suggestions?: string[];
 }
 export const askAssistant = (question: string, conversation_id?: string) =>
   authed<Answer>("/ask", { method: "POST", body: { question, conversation_id } });

@@ -13,6 +13,8 @@ Ví dụ:
     python eval/run_eval.py --model openai/<tên model>        # ép một model để so sánh
     python eval/run_eval.py --file eval/questions_test.jsonl --save --notes "baseline v0"
     python eval/run_eval.py --no-repair                       # ablation: tắt tự sửa lỗi
+    python eval/run_eval.py --no-rag                          # ablation: tắt câu mẫu và chọn bảng
+    python eval/run_eval.py --ids q004,q036 --model gemini/<tên model>   # chạy thử vài câu
 """
 from __future__ import annotations
 
@@ -34,8 +36,8 @@ load_dotenv(ROOT / ".env")
 
 import psycopg  # noqa: E402
 
-from ai import llm_gateway, pipeline  # noqa: E402
-from ai.semantic import allowed_tables_for_role  # noqa: E402
+from ai import llm_gateway, pipeline, retrieval  # noqa: E402
+from ai.semantic import allowed_tables_for_role, approval_tables_for_role  # noqa: E402
 from ai.types import AIResult, UserContext  # noqa: E402
 from backend.app.guard import check_sql  # noqa: E402
 from eval.matching import match_relaxed, match_strict  # noqa: E402
@@ -50,11 +52,38 @@ _llm_calls: list[dict] = []
 _original_chat = llm_gateway.chat
 
 
+_gap = 0.0          # giây tối thiểu giữa hai lượt gọi (--rpm), để không vượt hạn mức mỗi phút của gói miễn phí
+_last_call = 0.0
+_waited = 0.0       # thời gian chờ theo nhịp, trừ ra khỏi độ trễ của câu
+
+
+def _wait(seconds: float) -> None:
+    global _waited
+    seconds = max(0.0, seconds)
+    _waited += seconds
+    time.sleep(seconds)
+
+
+def _paced_chat(system: str, user: str, **kwargs):
+    """Gọi đúng nhịp; lỡ vượt hạn mức phút hoặc model quá tải thì chờ rồi thử lại, hết hạn mức ngày thì báo lỗi."""
+    global _last_call
+    for wait in (30, 60, None):
+        _wait(_last_call + _gap - time.monotonic())
+        _last_call = time.monotonic()
+        try:
+            return _original_chat(system, user, **kwargs)
+        except llm_gateway.LLMError as exc:
+            temporary = "PerMinute" in str(exc) or "ServiceUnavailable" in str(exc) or "Timeout" in str(exc)
+            if not _gap or wait is None or not temporary or "PerDay" in str(exc):
+                raise
+            _wait(wait)
+
+
 def _recording_chat(system: str, user: str, **kwargs):
     call = {"system": system, "user": user, "response": None, "model": None, "error": None}
     _llm_calls.append(call)
     try:
-        resp = _original_chat(system, user, **kwargs)
+        resp = _paced_chat(system, user, **kwargs)
     except Exception as exc:
         call["error"] = str(exc)
         raise
@@ -81,6 +110,7 @@ def _user_for(item: dict) -> UserContext:
     return UserContext(
         user_id="eval", role=role, allowed_tables=allowed_tables_for_role(role),
         cua_hang_id=item.get("cua_hang_id"), ma_kh=item.get("ma_kh"),
+        approval_tables=approval_tables_for_role(role),
     )
 
 
@@ -103,22 +133,30 @@ def _tally(results: list[dict], key) -> dict:
 
 
 def evaluate(path: Path, model: Optional[str], repair: bool, limit: Optional[int],
-             self_check: bool = False) -> dict:
+             self_check: bool = False, ids: Optional[set[str]] = None) -> dict:
     items = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if ids:
+        items = [i for i in items if i["id"] in ids]
     if limit:
         items = items[:limit]
 
-    results = []
+    results, unanswered = [], []
     with psycopg.connect(os.environ["DEMO_DATABASE_URL"], prepare_threshold=None) as conn:
         conn.read_only = True
         for item in items:
             user = _user_for(item)
             started = time.perf_counter()
+            waited = _waited
             _llm_calls.clear()
             record = {"id": item["id"], "difficulty": item.get("difficulty", "?"),
                       "tags": item.get("tags", []), "question": item["question"]}
 
             ai = _generate(item, user, model, self_check)
+            if _llm_calls and _llm_calls[-1]["error"]:
+                # Nhà cung cấp quá tải hoặc hết hạn mức: chưa có câu trả lời để chấm, không tính là sai.
+                unanswered.append({"id": item["id"], "error": _llm_calls[-1]["error"][:300]})
+                print(f"[KHÔNG GỌI ĐƯỢC AI] {item['id']}: {_llm_calls[-1]['error'][:150]}")
+                continue
             tokens = int(ai.meta.get("tokens", 0) or 0)
             attempts, error = 1, None
             predicted_rows = None
@@ -160,7 +198,7 @@ def evaluate(path: Path, model: Optional[str], repair: bool, limit: Optional[int
                 status=ai.status, sql=sql, correct=correct, correct_relaxed=correct_relaxed,
                 attempts=attempts, tokens=tokens,
                 error=None if correct_relaxed else (error or ai.clarification or ai.explanation),
-                latency_ms=int((time.perf_counter() - started) * 1000),
+                latency_ms=int((time.perf_counter() - started - (_waited - waited)) * 1000),
             )
             if not correct:
                 # Lưu cả câu "thừa cột" để xem AI đã trả thêm gì.
@@ -177,6 +215,7 @@ def evaluate(path: Path, model: Optional[str], repair: bool, limit: Optional[int
     return {
         "model": "self-check (gold_sql)" if self_check else (model or (llm_gateway.configured_models() or ["?"])[0]),
         "total": len(results),
+        "unanswered": unanswered,
         "correct": correct,
         "accuracy": correct / len(results) if results else 0.0,
         "correct_relaxed": correct_relaxed,
@@ -200,22 +239,34 @@ def main() -> None:
     parser.add_argument("--file", default="eval/questions_dev.jsonl")
     parser.add_argument("--model", default=None, help="ép một model, ví dụ openai/<tên model>")
     parser.add_argument("--no-repair", action="store_true", help="tắt bước tự sửa lỗi (ablation)")
+    parser.add_argument("--no-rag", action="store_true", help="tắt câu mẫu và chọn bảng (ablation)")
+    parser.add_argument("--ids", default="", help="chỉ chạy các câu này, cách nhau bằng dấu phẩy")
     parser.add_argument("--self-check", action="store_true",
                         help="dùng gold_sql làm dự đoán, không gọi LLM; kết quả phải là 100%%")
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--rpm", type=float, default=0, help="số lượt gọi AI tối đa mỗi phút (gói Gemini miễn phí: 10)")
     parser.add_argument("--save", action="store_true", help="ghi kết quả vào app.eval_runs")
     parser.add_argument("--notes", default="")
     args = parser.parse_args()
     if args.self_check and args.save:
         parser.error("--self-check chỉ để kiểm tra bộ chấm, không ghi vào app.eval_runs")
 
+    if args.rpm:
+        global _gap
+        _gap = 60 / args.rpm
+    if args.no_rag:
+        os.environ["RETRIEVAL"] = "off"
+
     summary = evaluate(ROOT / args.file, args.model, repair=not args.no_repair, limit=args.limit,
-                       self_check=args.self_check)
+                       self_check=args.self_check, ids={i.strip() for i in args.ids.split(",") if i.strip()})
 
     print("\n===== KẾT QUẢ =====")
     print(f"Model: {summary['model']}")
     print(f"Đúng (chặt):          {summary['correct']}/{summary['total']} = {summary['accuracy']:.1%}")
     print(f"Đúng (chứa đủ cột):   {summary['correct_relaxed']}/{summary['total']} = {summary['accuracy_relaxed']:.1%}")
+    if summary["unanswered"]:
+        print(f"Không gọi được AI (không tính vào điểm): {len(summary['unanswered'])} câu: "
+              + ",".join(u["id"] for u in summary["unanswered"]))
     _print_groups("Theo mức độ khó:", summary["by_difficulty"])
     _print_groups("Theo tag:", summary["by_tag"])
     print(f"Độ trễ TB: {summary['avg_latency_ms']} ms · Token TB: {summary['avg_tokens']}")
@@ -236,7 +287,8 @@ def main() -> None:
 
     if args.save:
         # Cột accuracy giữ điểm chặt; điểm chứa đủ cột ghi trong config để không phải đổi schema.
-        config = {"file": args.file, "repair": not args.no_repair, "limit": args.limit,
+        config = {"file": args.file, "repair": not args.no_repair, "limit": args.limit, "ids": args.ids,
+                  "rag": retrieval.enabled(), "few_shot_embedding": os.getenv("FEW_SHOT_EMBEDDING_MODEL", ""),
                   "correct_relaxed": summary["correct_relaxed"],
                   "accuracy_relaxed": round(summary["accuracy_relaxed"], 4)}
         with psycopg.connect(os.environ["APP_DATABASE_URL"], prepare_threshold=None) as conn:

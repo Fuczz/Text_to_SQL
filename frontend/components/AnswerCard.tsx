@@ -1,18 +1,16 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useId, useState, type CSSProperties, type FormEvent } from "react";
-import ResultTable from "@/components/ResultTable";
+import { ApprovalForm, ResultActions, SqlPanel } from "@/components/AnswerActions";
+import ResultView from "@/components/ResultView";
 import { sendFeedback } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import type { AskResponse } from "@/lib/types";
 
-// Thư viện biểu đồ nặng (khoảng 140 KB nén): chỉ tải khi cần vẽ.
-const ResultChart = dynamic(() => import("@/components/ResultChart"), { ssr: false, loading: () => <div className="h-72" /> });
-
 const STATUS_STYLE: Record<AskResponse["status"], string> = {
   ok: "",
   needs_clarification: "text-warn",
+  needs_approval: "",
   blocked: "text-danger",
   error: "",
 };
@@ -123,7 +121,15 @@ function Feedback({ queryId }: { queryId: string }) {
   );
 }
 
-export default function AnswerCard({ response }: { response: AskResponse }) {
+interface Props {
+  question: string;
+  response: AskResponse;
+  onAsk?: (question: string) => void;
+  /** Nhận kết quả của câu SQL đã sửa tay. */
+  onResult?: (response: AskResponse) => void;
+}
+
+export default function AnswerCard({ question, response, onAsk, onResult }: Props) {
   return (
     <div className={`frost rise tilt space-y-4 rounded-[1.75rem] p-5 sm:p-6 ${STATUS_STYLE[response.status]}`}>
       {response.status === "needs_clarification" && (
@@ -140,6 +146,16 @@ export default function AnswerCard({ response }: { response: AskResponse }) {
         </p>
       )}
 
+      {response.status === "needs_approval" && (
+        <>
+          <p>
+            <span className="font-medium text-warn">Cần admin duyệt: </span>
+            câu này dùng dữ liệu nhạy cảm ({response.approval_tables?.join(", ")}) nên chưa được chạy.
+          </p>
+          {response.query_id && <ApprovalForm queryId={response.query_id} />}
+        </>
+      )}
+
       {response.status === "error" && <p>{response.explanation}</p>}
 
       {response.status === "ok" && (
@@ -149,35 +165,33 @@ export default function AnswerCard({ response }: { response: AskResponse }) {
               <Reveal text={response.explanation} />
             </p>
           )}
-          {response.warnings.map((w) => (
-            <p key={w} className="text-sm font-medium text-warn">
-              ⚠ {w}
-            </p>
-          ))}
-          {response.chart && response.rows.length > 1 && (
-            <ResultChart chart={response.chart} columns={response.columns} rows={response.rows} />
-          )}
-          <ResultTable columns={response.columns} rows={response.rows} />
+          <ResultView data={response} />
+          {response.query_id && <ResultActions queryId={response.query_id} question={question} response={response} />}
         </>
       )}
 
-      {response.sql && (
-        <details className="text-sm">
-          <summary className="w-fit cursor-pointer font-medium text-muted transition-colors hover:text-ink">
-            Xem câu SQL
-          </summary>
-          <pre className="mt-3 overflow-x-auto rounded-2xl bg-[#071c25] p-4 leading-relaxed text-[#d9eef5]">
-            {response.sql}
-          </pre>
-        </details>
+      {response.sql && <SqlPanel sql={response.sql} question={question} onResult={onResult} />}
+
+      {onAsk && !!response.suggestions?.length && (
+        <div className="text-sm">
+          <p className="text-muted">Hỏi tiếp</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {response.suggestions.map((q) => (
+              <button key={q} onClick={() => onAsk(q)} className="chip rounded-full px-3.5 py-1.5 text-left font-semibold">
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-muted">
         <span className="pt-3">
           {typeof response.meta.latency_ms === "number" && `${response.meta.latency_ms} ms`}
           {typeof response.meta.model === "string" && ` · ${response.meta.model}`}
+          {response.meta.answer_from_cache === true && " · dùng lại câu SQL đã có"}
         </span>
-        {response.query_id && (
+        {response.query_id && response.status !== "needs_approval" && (
           <div className="min-w-0 flex-1 basis-64">
             <Feedback queryId={response.query_id} />
           </div>

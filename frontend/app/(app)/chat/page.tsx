@@ -4,14 +4,15 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import AnswerCard from "@/components/AnswerCard";
 import Glass from "@/components/Glass";
 import Thinking from "@/components/Thinking";
-import { ask, CHAT_PREFILL_KEY } from "@/lib/api";
+import { ask, CHAT_PREFILL_KEY, getFavorites, removeFavorite, type AskStep } from "@/lib/api";
 import { isFullMotion, useBusyBackdrop } from "@/lib/motion";
 import { useSession } from "@/lib/session";
-import type { AskResponse, Role } from "@/lib/types";
+import type { AskResponse, Favorites, Role } from "@/lib/types";
 
 interface Message {
   id: number;
   question: string;
+  step?: AskStep;
   response?: AskResponse;
   error?: string;
 }
@@ -45,6 +46,9 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [favorites, setFavorites] = useState<Favorites | null>(null);
+  const conversation = useRef<string | undefined>(undefined);
+  const empty = messages.length === 0;
   useBusyBackdrop(loading);
   const nextId = useRef(1);
   const latestRef = useRef<HTMLDivElement>(null);
@@ -59,22 +63,34 @@ export default function ChatPage() {
   }, []);
 
   useEffect(() => {
+    if (!empty) return;
+    getFavorites()
+      .then(setFavorites)
+      .catch(() => undefined); // chỉ là lối tắt: không tải được thì vẫn còn câu gợi ý
+  }, [empty]);
+
+  const latest = messages.at(-1);
+  const settled = Boolean(latest?.response ?? latest?.error);
+  useEffect(() => {
     latestRef.current?.scrollIntoView({ behavior: isFullMotion() ? "smooth" : "auto", block: "start" });
-  }, [messages]);
+  }, [latest?.id, settled]); // không cuộn lại mỗi khi chỉ đổi bước đang làm
+
+  const update = (id: number, change: Partial<Message>) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...change } : m)));
 
   async function submit(question: string) {
     const q = question.trim();
     if (!q || loading) return;
+    // randomUUID chỉ có trên localhost hoặc https; thiếu thì vẫn hỏi được, chỉ không nối tiếp câu trước.
+    conversation.current ??= crypto.randomUUID?.();
     const id = nextId.current++;
     setMessages((prev) => [...prev, { id, question: q }]);
     setInput("");
     setLoading(true);
     try {
-      const response = await ask(q);
-      setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, response } : m)));
+      const response = await ask(q, conversation.current, (step) => update(id, { step }));
+      update(id, { response });
     } catch (err) {
-      const error = errorText(err);
-      setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, error } : m)));
+      update(id, { error: errorText(err) });
     } finally {
       setLoading(false);
     }
@@ -83,7 +99,7 @@ export default function ChatPage() {
   return (
     <main className="mx-auto flex max-w-4xl flex-col px-3 sm:px-4">
       <section className="flex-1 space-y-8 pb-36 pt-8">
-        {messages.length === 0 && (
+        {empty && (
           <div className="mt-[10vh] px-2">
             <p className="step mb-6 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
               Hỏi bằng tiếng Việt, ví dụ:
@@ -100,17 +116,79 @@ export default function ChatPage() {
                 </button>
               ))}
             </div>
+            {!!favorites?.saved.length && (
+              <div className="rise mt-10">
+                <h2 className="font-semibold">Câu đã lưu</h2>
+                <ul className="mt-3 flex flex-wrap gap-2 text-sm">
+                  {favorites.saved.map((f) => (
+                    <li key={f.id} className="flex items-center">
+                      <button onClick={() => submit(f.question)} className="chip rounded-full px-3.5 py-1.5 text-left font-semibold">
+                        {f.question}
+                      </button>
+                      <button
+                        aria-label={`Bỏ lưu: ${f.question}`}
+                        onClick={() =>
+                          removeFavorite(f.id)
+                            .then(getFavorites)
+                            .then(setFavorites)
+                            .catch(() => undefined)
+                        }
+                        className="grid size-8 place-items-center rounded-full text-muted hover:text-ink"
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {!!favorites?.frequent.length && (
+              <div className="rise mt-8">
+                <h2 className="font-semibold">Bạn hay hỏi</h2>
+                <ul className="mt-3 flex flex-wrap gap-2 text-sm">
+                  {favorites.frequent.map((f) => (
+                    <li key={f.question}>
+                      <button onClick={() => submit(f.question)} className="chip rounded-full px-3.5 py-1.5 text-left font-semibold">
+                        {f.question}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
 
         {messages.map((m, i) => (
           <div key={m.id} ref={i === messages.length - 1 ? latestRef : undefined} className="scroll-mt-24 space-y-4">
             <p className="bubble send ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-lg px-5 py-3">{m.question}</p>
-            {m.response && <AnswerCard response={m.response} />}
+            {m.response && (
+              <AnswerCard
+                question={m.question}
+                response={m.response}
+                onAsk={submit}
+                onResult={(response) => setMessages((prev) => [...prev, { id: nextId.current++, question: m.question, response }])}
+              />
+            )}
             {m.error && <p className="frost rise rounded-3xl px-5 py-4 text-danger">{m.error}</p>}
-            {!m.response && !m.error && <Thinking />}
+            {!m.response && !m.error && <Thinking step={m.step} />}
           </div>
         ))}
+
+        {!empty && !loading && (
+          <div className="flex justify-center">
+            <button
+              onClick={() => {
+                conversation.current = undefined;
+                setMessages([]);
+                inputRef.current?.focus();
+              }}
+              className="btn rounded-full px-4 py-2 text-sm font-semibold"
+            >
+              Cuộc trò chuyện mới
+            </button>
+          </div>
+        )}
       </section>
 
       <form

@@ -7,12 +7,14 @@ Hai cách chấm:
   AI trả về tên khoa + điểm trung bình → vẫn tính đúng.
 
 Ở cả hai cách: không phân biệt tên cột và thứ tự cột; không phân biệt thứ tự dòng trừ khi
-gold_sql có ORDER BY; số được làm tròn 2 chữ số; số dòng phải bằng nhau.
+gold_sql có ORDER BY; số được làm tròn 2 chữ số (từ 1.000 trở lên làm tròn tới hàng đơn vị, vì lẻ xu
+không có nghĩa với tiền đồng); số dòng phải bằng nhau.
 
 Module này không phụ thuộc database hay .env để test được độc lập.
 """
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from itertools import combinations
 from typing import Any, Sequence
@@ -22,10 +24,16 @@ MAX_COMBINATIONS = 5000
 
 
 def norm_value(v: Any) -> Any:
-    if isinstance(v, (Decimal, float)):
-        return round(float(v), 2)
-    if isinstance(v, bool) or v is None or isinstance(v, (int, str)):
+    if isinstance(v, bool) or v is None:
         return v
+    if isinstance(v, str):
+        # Năm hay tháng có thể là chữ '2025' hoặc số 2025 tùy cách viết SQL, cùng một ý.
+        if not re.fullmatch(r"-?\d{1,15}(\.\d+)?", v):
+            return v
+        v = float(v)
+    if isinstance(v, (Decimal, float, int)):
+        x = float(v)
+        return float(round(x)) if abs(x) >= 1000 else round(x, 2)
     return str(v)
 
 

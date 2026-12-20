@@ -11,7 +11,8 @@ import { api, moment, num, percent, ROLE_LABEL, type AiLog, type AiOverview, typ
 import { useKept, useLoad } from "@/lib/use-load";
 
 const TABS: [string, string][] = [["", "Tình hình"], ["nhat-ky", "Nhật ký câu hỏi"], ["semantic", "Semantic Layer"]];
-const STATUS: Record<AiLog["status"], string> = { ok: "Trả lời được", needs_clarification: "Cần hỏi lại", blocked: "Bị chặn", error: "Lỗi" };
+const STATUS: Record<AiLog["status"], string> = { ok: "Trả lời được", needs_clarification: "Cần hỏi lại", needs_approval: "Chờ duyệt", blocked: "Bị chặn", error: "Lỗi" };
+const usd = (n: number | null) => (n === null ? "Chưa có giá" : `$${n.toLocaleString("vi-VN", { maximumFractionDigits: n < 1 ? 4 : 2 })}`);
 const seconds = (ms: number | null) => (ms === null ? "Chưa có" : `${(ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giây`);
 
 function Health() {
@@ -40,6 +41,8 @@ function Health() {
         <Stat label="Chậm nhất 5% câu" value={seconds(t.tre_95)} />
         <Stat label="Người dùng chấm đúng" value={t.dung + t.sai ? `${num(t.dung)} / ${num(t.dung + t.sai)}` : "Chưa có"} />
         <Stat label="Token đã dùng" value={num(t.tokens)} />
+        <Stat label="Chi phí ước tính" value={usd(t.chi_phi)} />
+        <Stat label="Câu dùng lại SQL đã có" value={num(t.tu_bo_nho)} />
       </div>
       <section className="card p-4">
         <h2 className="mb-5 font-semibold">Số câu hỏi theo ngày</h2>
@@ -54,7 +57,7 @@ function Health() {
           <h2 className="p-4 pb-2 font-semibold">Model đã dùng</h2>
           <table className="grid-table">
             <thead>
-              <tr><th>Model</th><th className="num">Câu</th><th className="num">Trả lời được</th><th className="num">Thời gian</th></tr>
+              <tr><th>Model</th><th className="num">Câu</th><th className="num">Trả lời được</th><th className="num">Thời gian</th><th className="num">Chi phí</th></tr>
             </thead>
             <tbody>
               {kept.theo_model.map((m) => (
@@ -63,6 +66,7 @@ function Health() {
                   <td data-label="Câu" className="num">{num(m.so_cau)}</td>
                   <td data-label="Trả lời được" className="num">{percent(m.ok, m.so_cau)}</td>
                   <td data-label="Thời gian" className="num">{seconds(m.tre_giua)}</td>
+                  <td data-label="Chi phí" className="num">{usd(m.chi_phi)}</td>
                 </tr>
               ))}
             </tbody>
@@ -148,7 +152,7 @@ function Semantic() {
     (Object.keys(ROLE_LABEL) as Role[]).filter((r) => data.roles[r] && (data.roles[r].tables === "*" || data.roles[r].tables.includes(table))).map((r) => ROLE_LABEL[r]).join(", ");
   return (
     <div className="space-y-4">
-      <p className="text-muted">Phần mô tả dữ liệu mà trợ lý AI đọc để viết SQL. Muốn sửa thì sửa tệp data/semantic_layer.yaml rồi khởi động lại backend.</p>
+      <p className="text-muted">Phần mô tả dữ liệu mà trợ lý AI đọc để viết SQL. Muốn sửa thì mở mục Semantic Layer ở web Trợ lý hỏi dữ liệu.</p>
       <section className="card p-4">
         <h2 className="mb-2 font-semibold">Chỉ số dùng chung</h2>
         <dl className="divide-y divide-line">

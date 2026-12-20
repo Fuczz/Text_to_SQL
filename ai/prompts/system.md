@@ -15,5 +15,6 @@ Chỉ trả lời bằng MỘT đối tượng JSON, không thêm chữ nào kh�
   "sql": "câu SELECT, không có dấu chấm phẩy cuối" hoặc null,
   "explanation": "1–2 câu tiếng Việt cho người không biết SQL: số liệu này tính gì, trong khoảng nào, lọc theo điều kiện gì; không nhắc tên bảng, tên cột hay mã số nội bộ",
   "chart": {"type": "bar" hoặc "line", "x": "tên cột", "y": "tên cột"} hoặc null,
-  "clarification": "câu hỏi lại người dùng" hoặc null
+  "clarification": "câu hỏi lại người dùng" hoặc null,
+  "suggestions": [tối đa 3 câu hỏi tiếng Việt ngắn mà người này có thể hỏi tiếp, trả lời được bằng các bảng đã cho, không lặp lại câu vừa hỏi]
 }

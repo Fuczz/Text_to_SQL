@@ -1,0 +1,445 @@
+"""API của trợ lý ngoài câu hỏi cơ bản: hỏi có hiện tiến trình, sửa SQL, xuất file, câu thường dùng, ghim kết quả,
+phê duyệt truy vấn nhạy cảm, sửa Semantic Layer và duyệt câu mẫu."""
+from __future__ import annotations
+
+import json
+import logging
+import queue
+import threading
+from typing import Any, Iterator, Literal, Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from typing_extensions import Annotated
+
+from ai import describe, llm_gateway, semantic
+from ai.types import UserContext
+from backend.app.api import ops
+from backend.app.api.manage import require_manager
+from backend.app.api.routes import prepare_question
+from backend.app.auth import get_current_user, require_admin
+from backend.app.config import settings
+from backend.app.db import QueryError, app_engine, many, quick, run_readonly
+from backend.app.guard import check_sql
+from backend.app.schemas import AskRequest, AskResponse
+from backend.app.services import ask_service, export, knowledge, runner
+
+router = APIRouter(tags=["tro-ly"])
+log = logging.getLogger("backend.assistant")
+
+Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+def _missing(what: str) -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Không tìm thấy {what}")
+
+
+def _show(sql: str, user: UserContext, chart: Optional[dict] = None) -> dict[str, Any]:
+    """Chạy câu đã lưu, đổi lỗi thành thông báo cho người dùng."""
+    try:
+        return ask_service.show(sql, user, chart)
+    except runner.NeedsApproval as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"{exc.reason}. Lượt duyệt cũ đã hết hạn hoặc chưa có.") from exc
+    except runner.Blocked as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Bạn không còn chạy được câu này: {exc.reason}") from exc
+    except QueryError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"CSDL báo lỗi: {exc}") from exc
+
+
+# ---------------------------------------------------------------- hỏi có hiện tiến trình
+
+@router.post("/ask/stream")
+def ask_stream(req: AskRequest, user: UserContext = Depends(get_current_user)) -> StreamingResponse:
+    """Như /ask nhưng gửi dần: {"step": "..."} khi sang bước mới, cuối cùng là {"result": AskResponse} hoặc {"error": "..."}."""
+    history, cid = prepare_question(req, user)
+    events: queue.Queue = queue.Queue()
+
+    def work() -> None:
+        try:
+            resp = ask_service.ask(req.question, user, history, cid, on_step=lambda name: events.put({"step": name}))
+            events.put({"result": resp.model_dump()})
+        except Exception:  # noqa: BLE001 — luồng riêng: không bắt ở đây thì người dùng chờ mãi
+            log.exception("Lỗi khi trả lời câu hỏi")
+            events.put({"error": "Máy chủ gặp lỗi khi trả lời. Hãy thử lại."})
+        events.put(None)
+
+    def send() -> Iterator[str]:
+        threading.Thread(target=work, daemon=True).start()
+        while (event := events.get()) is not None:
+            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(send(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------------------------------------------------------------- sửa SQL
+
+class SqlIn(BaseModel):
+    sql: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
+    question: Question
+
+
+@router.post("/sql", response_model=AskResponse)
+def run_edited_sql(body: SqlIn, user: UserContext = Depends(require_manager)) -> AskResponse:
+    return ask_service.run_sql(body.sql.rstrip("; \n"), body.question, user)
+
+
+# ---------------------------------------------------------------- xuất file
+
+class ExportIn(BaseModel):
+    query_id: UUID
+    format: Literal["csv", "xlsx"]
+
+
+def _own_query(query_id: UUID, user: UserContext) -> dict:
+    with quick(app_engine) as conn:
+        row = conn.execute(
+            text("SELECT question, sql, status FROM app.query_logs WHERE id = :q AND user_id = :u"),
+            {"q": query_id, "u": user.user_id},
+        ).mappings().first()
+    if row is None:
+        raise _missing("câu hỏi")
+    return dict(row)
+
+
+@router.post("/export")
+def export_result(body: ExportIn, user: UserContext = Depends(get_current_user)) -> Response:
+    """Chạy lại câu SQL với quyền hiện tại rồi trả file. Trình duyệt không gửi dữ liệu lên, nên không xuất được thứ mình không thấy."""
+    query = _own_query(body.query_id, user)
+    if not query["sql"] or query["status"] == "blocked":
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Câu này không có kết quả để xuất")
+    try:
+        out = runner.run(query["sql"], user, settings.max_export_rows)
+    except runner.NeedsApproval as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=exc.reason) from exc
+    except (runner.Blocked, QueryError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Không xuất được: {exc}") from exc
+    note = f"{len(out.rows)} dòng" + (f" đầu tiên (giới hạn {settings.max_export_rows} dòng mỗi file)" if out.truncated else ", đủ kết quả")
+    if user.role in ("admin", "quan_ly"):
+        with app_engine.begin() as conn:
+            ops.log(conn, user.user_id, "Xuất kết quả trợ lý", query["question"][:200], f"{body.format}, {note}")
+    data = export.to_csv(out.columns, out.rows) if body.format == "csv" else export.to_xlsx(out.columns, out.rows, query["question"], note)
+    return Response(data, media_type="text/csv; charset=utf-8" if body.format == "csv" else export.XLSX, headers={
+        "Content-Disposition": f'attachment; filename="ket-qua.{body.format}"',
+        "X-Row-Count": str(len(out.rows)), "X-Truncated": str(out.truncated).lower(),
+        "Access-Control-Expose-Headers": "X-Row-Count, X-Truncated",
+    })
+
+
+# ---------------------------------------------------------------- câu thường dùng
+
+class QuestionIn(BaseModel):
+    question: Question
+
+
+@router.get("/favorites")
+def favorites(user: UserContext = Depends(get_current_user)) -> dict:
+    """saved: câu tự lưu; frequent: câu đã hỏi từ hai lần trở lên mà chưa lưu."""
+    with quick(app_engine) as conn:
+        saved, frequent = many(
+            conn,
+            ("SELECT id, question FROM app.favorite_questions WHERE user_id = :u ORDER BY created_at DESC", {"u": user.user_id}),
+            ("SELECT min(question) AS question, count(*) AS times FROM app.query_logs q WHERE user_id = :u AND status = 'ok'"
+             " AND NOT EXISTS (SELECT 1 FROM app.favorite_questions f WHERE f.user_id = :u AND lower(f.question) = lower(q.question))"
+             " GROUP BY lower(question) HAVING count(*) >= 2 ORDER BY 2 DESC, max(created_at) DESC LIMIT 5", {"u": user.user_id}),
+        )
+    return {"saved": saved, "frequent": frequent}
+
+
+@router.post("/favorites", status_code=status.HTTP_201_CREATED)
+def add_favorite(body: QuestionIn, user: UserContext = Depends(get_current_user)) -> dict:
+    with app_engine.begin() as conn:
+        count = conn.execute(text("SELECT count(*) FROM app.favorite_questions WHERE user_id = :u"), {"u": user.user_id}).scalar_one()
+        if count >= 50:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail="Đã lưu 50 câu. Bỏ bớt câu cũ rồi lưu tiếp.")
+        conn.execute(text("INSERT INTO app.favorite_questions (user_id, question) VALUES (:u, :q) ON CONFLICT (user_id, question) DO NOTHING"),
+                     {"u": user.user_id, "q": body.question})
+    return {"status": "ok"}
+
+
+@router.delete("/favorites/{favorite_id}")
+def remove_favorite(favorite_id: UUID, user: UserContext = Depends(get_current_user)) -> dict:
+    with quick(app_engine) as conn:
+        conn.execute(text("DELETE FROM app.favorite_questions WHERE id = :i AND user_id = :u"), {"i": favorite_id, "u": user.user_id})
+    return {"status": "ok"}
+
+
+# ---------------------------------------------------------------- ghim lên Dashboard cá nhân
+
+class PinIn(BaseModel):
+    query_id: UUID
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    chart: Optional[dict[str, Annotated[str, StringConstraints(max_length=100)]]] = None
+
+
+class PinOrder(BaseModel):
+    ids: list[UUID] = Field(max_length=50)
+
+
+@router.get("/pins")
+def pins(user: UserContext = Depends(get_current_user)) -> list[dict]:
+    with quick(app_engine) as conn:
+        rows = conn.execute(text("SELECT id, title, question, sql, chart, created_at FROM app.pins WHERE user_id = :u ORDER BY position, created_at"),
+                            {"u": user.user_id}).mappings().all()
+    return [{**r, "id": str(r["id"]), "created_at": r["created_at"].isoformat()} for r in rows]
+
+
+@router.post("/pins", status_code=status.HTTP_201_CREATED)
+def add_pin(body: PinIn, user: UserContext = Depends(get_current_user)) -> dict:
+    query = _own_query(body.query_id, user)
+    if query["status"] != "ok":
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Chỉ ghim được câu đã có kết quả")
+    with app_engine.begin() as conn:
+        count = conn.execute(text("SELECT count(*) FROM app.pins WHERE user_id = :u"), {"u": user.user_id}).scalar_one()
+        if count >= 20:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail="Đã ghim 20 ô. Bỏ bớt rồi ghim tiếp.")
+        new = conn.execute(
+            text("INSERT INTO app.pins (user_id, title, question, sql, chart, position) VALUES (:u, :t, :q, :s, CAST(:c AS jsonb),"
+                 " (SELECT coalesce(max(position), 0) + 1 FROM app.pins WHERE user_id = :u)) RETURNING id"),
+            {"u": user.user_id, "t": body.title, "q": query["question"], "s": query["sql"], "c": json.dumps(body.chart) if body.chart else None},
+        ).scalar_one()
+    return {"id": str(new)}
+
+
+@router.post("/pins/{pin_id}/run")
+def run_pin(pin_id: UUID, user: UserContext = Depends(get_current_user)) -> dict:
+    with quick(app_engine) as conn:
+        pin = conn.execute(text("SELECT sql, chart FROM app.pins WHERE id = :i AND user_id = :u"), {"i": pin_id, "u": user.user_id}).mappings().first()
+    if pin is None:
+        raise _missing("ô đã ghim")
+    return _show(pin["sql"], user, pin["chart"])
+
+
+@router.put("/pins/order")
+def order_pins(body: PinOrder, user: UserContext = Depends(get_current_user)) -> dict:
+    with app_engine.begin() as conn:
+        for position, pin_id in enumerate(body.ids):
+            conn.execute(text("UPDATE app.pins SET position = :p WHERE id = :i AND user_id = :u"), {"p": position, "i": pin_id, "u": user.user_id})
+    return {"status": "ok"}
+
+
+@router.delete("/pins/{pin_id}")
+def remove_pin(pin_id: UUID, user: UserContext = Depends(get_current_user)) -> dict:
+    with quick(app_engine) as conn:
+        conn.execute(text("DELETE FROM app.pins WHERE id = :i AND user_id = :u"), {"i": pin_id, "u": user.user_id})
+    return {"status": "ok"}
+
+
+# ---------------------------------------------------------------- phê duyệt truy vấn nhạy cảm
+
+class ApprovalIn(BaseModel):
+    query_id: UUID
+    reason: Short
+
+
+class DecisionIn(BaseModel):
+    approve: bool
+    show_pii: bool = False
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+APPROVAL_COLUMNS = """a.id, a.question, a.sql, a.tables, a.reason, a.show_pii, a.note, a.created_at, a.decided_at, a.expires_at,
+  CASE WHEN a.status = 'da_duyet' AND a.expires_at <= now() THEN 'het_han' ELSE a.status END AS status"""
+
+
+@router.post("/approvals", status_code=status.HTTP_201_CREATED)
+def request_approval(body: ApprovalIn, user: UserContext = Depends(get_current_user)) -> dict:
+    query = _own_query(body.query_id, user)
+    if query["status"] != "needs_approval":
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Câu này không cần duyệt")
+    tables = check_sql(query["sql"], user).needs_approval
+    if not tables:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Câu này không cần duyệt nữa, hãy hỏi lại")
+    try:
+        with app_engine.begin() as conn:
+            new = conn.execute(
+                text("INSERT INTO app.approval_requests (user_id, query_id, question, sql, tables, reason)"
+                     " VALUES (:u, :q, :question, :s, :t, :r) RETURNING id"),
+                {"u": user.user_id, "q": body.query_id, "question": query["question"], "s": query["sql"], "t": tables, "r": body.reason},
+            ).scalar_one()
+    except IntegrityError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Câu này đang chờ duyệt rồi") from exc
+    return {"id": str(new)}
+
+
+@router.get("/approvals")
+def approvals(user: UserContext = Depends(get_current_user)) -> list[dict]:
+    """Admin thấy mọi yêu cầu, người khác chỉ thấy yêu cầu của mình."""
+    with quick(app_engine) as conn:
+        found = many(
+            conn,
+            (f"SELECT {APPROVAL_COLUMNS}, p.full_name AS requester, p.role, a.user_id = :u AS mine"
+             " FROM app.approval_requests a LEFT JOIN app.profiles p ON p.user_id = a.user_id"
+             " WHERE :all OR a.user_id = :u ORDER BY (a.status = 'cho_duyet') DESC, a.created_at DESC LIMIT 200",
+             {"u": user.user_id, "all": user.role == "admin"}),
+        )[0]
+    return found
+
+
+@router.post("/approvals/{request_id}/decide")
+def decide(request_id: UUID, body: DecisionIn, admin: UserContext = Depends(require_admin)) -> dict:
+    if not body.approve and not body.note:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Hãy ghi lý do từ chối")
+    with app_engine.begin() as conn:
+        question = conn.execute(
+            text("UPDATE app.approval_requests SET status = :s, show_pii = :p, note = nullif(:n, ''), decided_by = :a, decided_at = now(),"
+                 " expires_at = CASE WHEN :ok THEN now() + make_interval(hours => :h) END"
+                 " WHERE id = :i AND status = 'cho_duyet' RETURNING question"),
+            {"s": "da_duyet" if body.approve else "tu_choi", "p": body.approve and body.show_pii, "n": body.note, "a": admin.user_id,
+             "ok": body.approve, "h": settings.approval_hours, "i": request_id},
+        ).scalar_one_or_none()
+        if question is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail="Yêu cầu không còn chờ duyệt")
+        action = ("Duyệt truy vấn, cho xem thông tin cá nhân" if body.show_pii else "Duyệt truy vấn") if body.approve else "Từ chối truy vấn"
+        ops.log(conn, admin.user_id, action, question[:200], body.note or None)
+    return {"status": "ok"}
+
+
+@router.post("/approvals/{request_id}/run")
+def run_approved(request_id: UUID, user: UserContext = Depends(get_current_user)) -> dict:
+    """Chỉ người xin mới chạy được. Guard, quyền và hạn duyệt được kiểm tra lại ngay lúc chạy (runner.run)."""
+    with quick(app_engine) as conn:
+        sql = conn.execute(text("SELECT sql FROM app.approval_requests WHERE id = :i AND user_id = :u AND status = 'da_duyet'"),
+                           {"i": request_id, "u": user.user_id}).scalar_one_or_none()
+    if sql is None:
+        raise _missing("yêu cầu đã duyệt")
+    return _show(sql, user)
+
+
+# ---------------------------------------------------------------- Semantic Layer
+
+class LayerIn(BaseModel):
+    base_version: int
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+    tables: dict[str, dict[str, Any]] = {}
+    metrics: Optional[dict[str, dict[str, Any]]] = None
+    synonyms: Optional[dict[str, str]] = None
+
+
+def _save_layer(content: dict, note: str, admin: UserContext) -> int:
+    with app_engine.begin() as conn:
+        new = conn.execute(
+            text("INSERT INTO app.semantic_versions (content, note, created_by) VALUES (CAST(:c AS jsonb), nullif(:n, ''), :u) RETURNING id"),
+            {"c": json.dumps(content, ensure_ascii=False), "n": note, "u": admin.user_id},
+        ).scalar_one()
+        ops.log(conn, admin.user_id, "Sửa Semantic Layer", f"Phiên bản {new}", note or None)
+    knowledge.load()
+    return new
+
+
+@router.put("/semantic-layer")
+def put_layer(body: LayerIn, admin: UserContext = Depends(require_admin)) -> dict:
+    if body.base_version != semantic.version():
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Có người vừa sửa Semantic Layer. Tải lại trang rồi sửa tiếp.")
+    try:
+        content = knowledge.clean_overlay(body.model_dump(include={"tables", "metrics", "synonyms"}))
+    except (ValueError, AttributeError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return {"version": _save_layer(content, body.note, admin)}
+
+
+@router.get("/semantic-layer/versions")
+def layer_versions(_: UserContext = Depends(require_admin)) -> dict:
+    with quick(app_engine) as conn:
+        found = many(conn, ("SELECT v.id, v.note, v.created_at, p.full_name AS author FROM app.semantic_versions v"
+                            " LEFT JOIN app.profiles p ON p.user_id = v.created_by ORDER BY v.id DESC LIMIT 50", {}))[0]
+    return {"current": semantic.version(), "versions": found}
+
+
+@router.post("/semantic-layer/versions/{version}/restore")
+def restore_layer(version: int, admin: UserContext = Depends(require_admin)) -> dict:
+    """Phiên bản 0 là nguyên bản trong file. Khôi phục tạo ra phiên bản mới, không xóa lịch sử."""
+    content: Any = {}
+    if version:
+        with quick(app_engine) as conn:
+            content = conn.execute(text("SELECT content FROM app.semantic_versions WHERE id = :i"), {"i": version}).scalar_one_or_none()
+        if content is None:
+            raise _missing("phiên bản")
+    return {"version": _save_layer(content, f"Khôi phục {'bản gốc' if not version else f'phiên bản {version}'}", admin)}
+
+
+class TableIn(BaseModel):
+    table: Annotated[str, StringConstraints(max_length=100)]
+
+
+@router.post("/semantic-layer/suggest")
+def suggest_descriptions(body: TableIn, admin: UserContext = Depends(require_admin)) -> dict:
+    """AI đọc tên cột và vài giá trị mẫu rồi đề xuất mô tả. Không lưu gì; cột dữ liệu cá nhân không gửi giá trị."""
+    spec = (semantic.load_semantic_layer().get("tables") or {}).get(body.table)
+    if spec is None:
+        raise _missing("bảng")
+    columns = [c for c in spec["columns"] if c not in semantic.pii_columns(body.table)]
+    picks = ", ".join(f"(SELECT array_agg(v) FROM (SELECT DISTINCT left({c}::text, 60) AS v FROM demo.{body.table} WHERE {c} IS NOT NULL LIMIT 8) s) AS {c}"
+                      for c in columns)
+    try:
+        _, rows, _ = run_readonly(f"SELECT {picks}", admin, 1)
+        suggestion, meta = describe.suggest(body.table, spec, dict(zip(columns, rows[0])))
+    except (QueryError, llm_gateway.LLMError, ValueError) as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=f"AI chưa đề xuất được: {str(exc)[:200]}") from exc
+    return {"suggestion": suggestion, "model": meta["model"], "cost_usd": meta["cost_usd"]}
+
+
+# ---------------------------------------------------------------- câu mẫu lấy từ phản hồi
+
+class ExampleIn(BaseModel):
+    query_id: UUID
+    question: Question
+    sql: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=10_000)]
+
+
+@router.get("/admin/examples")
+def examples(_: UserContext = Depends(require_admin)) -> dict:
+    """waiting: câu được người dùng bấm Đúng mà chưa thành câu mẫu; learned: câu mẫu đã nhận từ phản hồi."""
+    with quick(app_engine) as conn:
+        waiting, learned = many(
+            conn,
+            ("""
+             SELECT DISTINCT ON (lower(l.question)) l.id, l.question, l.sql, l.created_at, p.role, p.cua_hang_id, p.ma_kh, f.comment
+             FROM app.feedback f JOIN app.query_logs l ON l.id = f.query_id LEFT JOIN app.profiles p ON p.user_id = l.user_id
+             WHERE f.rating = 1 AND l.status = 'ok' AND l.sql IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM app.few_shot_examples e WHERE e.query_id = l.id OR lower(e.question) = lower(l.question))
+               AND NOT EXISTS (SELECT 1 FROM app.feedback g WHERE g.query_id = l.id AND g.rating = -1 AND g.created_at > f.created_at)
+             ORDER BY lower(l.question), l.created_at DESC LIMIT 100
+             """, {}),
+            ("SELECT id, question, sql, verified, created_at FROM app.few_shot_examples WHERE NOT (:tag = ANY(tags)) ORDER BY created_at DESC",
+             {"tag": knowledge.FILE_TAG}),
+        )
+    for w in waiting:
+        w["sql"] = knowledge.generalize(w["sql"], w["role"], w.pop("cua_hang_id"), w.pop("ma_kh"))
+        w["problem"] = knowledge.problem_with(w["question"], w["sql"])
+    return {"waiting": waiting, "learned": learned}
+
+
+@router.post("/admin/examples", status_code=status.HTTP_201_CREATED)
+def accept_example(body: ExampleIn, admin: UserContext = Depends(require_admin)) -> dict:
+    sql = body.sql.rstrip("; \n")
+    problem = knowledge.problem_with(body.question, sql)
+    if problem:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
+    try:
+        with app_engine.begin() as conn:
+            new = conn.execute(
+                text("INSERT INTO app.few_shot_examples (question, sql, tags, verified, query_id) VALUES (:q, :s, ARRAY['phan_hoi'], true, :i) RETURNING id"),
+                {"q": body.question, "s": sql, "i": body.query_id},
+            ).scalar_one()
+            ops.log(conn, admin.user_id, "Nhận câu mẫu cho AI", body.question[:200])
+    except IntegrityError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Câu này đã là câu mẫu hoặc không còn trong nhật ký") from exc
+    knowledge.load()
+    return {"id": str(new)}
+
+
+@router.delete("/admin/examples/{example_id}")
+def drop_example(example_id: UUID, admin: UserContext = Depends(require_admin)) -> dict:
+    with app_engine.begin() as conn:
+        question = conn.execute(text("DELETE FROM app.few_shot_examples WHERE id = :i AND NOT (:tag = ANY(tags)) RETURNING question"),
+                                {"i": example_id, "tag": knowledge.FILE_TAG}).scalar_one_or_none()
+        if question is None:
+            raise _missing("câu mẫu")
+        ops.log(conn, admin.user_id, "Bỏ câu mẫu của AI", question[:200])
+    knowledge.load()
+    return {"status": "ok"}

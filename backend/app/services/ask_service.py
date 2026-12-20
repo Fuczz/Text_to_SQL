@@ -1,33 +1,40 @@
 """Điều phối một câu hỏi (vòng điều phối trong hợp đồng B).
 
-generate_sql → check_sql → chạy trên schema demo → nếu lỗi thì repair_sql (tối đa N lần)
-→ trả AskResponse và ghi app.query_logs.
+generate_sql → kiểm duyệt → chạy trên schema demo → nếu lỗi thì repair_sql (tối đa N lần)
+→ đọc kết quả → trả AskResponse và ghi app.query_logs.
 """
 from __future__ import annotations
 
 import logging
+import re
 import time
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from sqlalchemy import text
 
-from ai import pipeline
+from ai import pipeline, semantic
 from ai.types import AIResult, Turn, UserContext
 from backend.app.config import settings
-from backend.app.db import QueryError, app_engine, quick, run_readonly
-from backend.app.guard import check_sql
+from backend.app.db import QueryError, TooExpensive, app_engine, quick
 from backend.app.schemas import AskResponse
+from backend.app.services import cache, insight, runner
 
 log = logging.getLogger("backend.ask")
 
+Step = Callable[[str], None]
 
-def _infer_chart(columns: list[dict]) -> Optional[dict[str, Any]]:
+
+def _infer_chart(columns: list[dict], rows: list[list[Any]]) -> Optional[dict[str, Any]]:
     """Gợi ý biểu đồ đơn giản khi AI không đề xuất: cột chữ đầu tiên × cột số đầu tiên."""
     if len(columns) < 2:
         return None
     x = next((c["name"] for c in columns if c["type"] == "text"), None)
     y = next((c["name"] for c in columns if c["type"] == "numeric"), None)
-    return {"type": "bar", "x": x, "y": y} if x and y else None
+    if not (x and y):
+        return None
+    i = [c["name"] for c in columns].index(x)
+    over_time = len(rows) > 2 and all(re.match(r"\d{4}-\d{2}", str(r[i])) for r in rows)
+    return {"type": "line" if over_time else "bar", "x": x, "y": y}
 
 
 def _log(user: UserContext, question: str, resp: AskResponse, attempts: int,
@@ -37,14 +44,17 @@ def _log(user: UserContext, question: str, resp: AskResponse, attempts: int,
             query_id = conn.execute(
                 text(
                     "INSERT INTO app.query_logs"
-                    " (user_id, conversation_id, question, sql, status, blocked_reason, attempts, latency_ms, model, tokens)"
-                    " VALUES (:uid, :cid, :q, :sql, :status, :reason, :attempts, :latency, :model, :tokens)"
+                    " (user_id, conversation_id, question, sql, status, blocked_reason, attempts, latency_ms, model, tokens,"
+                    "  prompt_tokens, completion_tokens, cost_usd, from_cache)"
+                    " VALUES (:uid, :cid, :q, :sql, :status, :reason, :attempts, :latency, :model, :tokens, :pt, :ct, :cost, :cached)"
                     " RETURNING id"
                 ),
                 {
                     "uid": user.user_id, "cid": conversation_id, "q": question, "sql": resp.sql, "status": resp.status,
                     "reason": blocked_reason, "attempts": attempts, "latency": latency_ms,
                     "model": resp.meta.get("model"), "tokens": resp.meta.get("tokens"),
+                    "pt": resp.meta.get("prompt_tokens"), "ct": resp.meta.get("completion_tokens"),
+                    "cost": resp.meta.get("cost_usd"), "cached": bool(resp.meta.get("answer_from_cache")),
                 },
             ).scalar_one()
         return str(query_id)
@@ -53,71 +63,148 @@ def _log(user: UserContext, question: str, resp: AskResponse, attempts: int,
         return None
 
 
+def _question_key(question: str, user: UserContext) -> tuple:
+    return (" ".join(re.findall(r"\w+", question.lower())), user.role, user.cua_hang_id, user.ma_kh, semantic.version())
+
+
+def forget_answer(question: str) -> None:
+    """Người dùng báo sai: lần sau hỏi lại thì để AI làm lại từ đầu."""
+    words = " ".join(re.findall(r"\w+", question.lower()))
+    cache.answers.forget(lambda key: key[0] == words)
+
+
+class _Usage:
+    """Cộng dồn token và chi phí của mọi lần gọi AI trong một câu hỏi."""
+
+    def __init__(self) -> None:
+        self.total = {"tokens": 0, "prompt_tokens": 0, "completion_tokens": 0}
+        self.cost: Optional[float] = 0.0
+
+    def add(self, meta: dict[str, Any]) -> None:
+        for k in self.total:
+            self.total[k] += int(meta.get(k, 0) or 0)
+        if meta.get("tokens"):
+            price = meta.get("cost_usd")
+            self.cost = None if price is None or self.cost is None else round(self.cost + price, 6)
+
+    def meta(self) -> dict[str, Any]:
+        return {**self.total, "cost_usd": self.cost}
+
+
+def _read(outcome: runner.Outcome, chart: Optional[dict]) -> dict[str, Any]:
+    """Phần trả lời dựng từ kết quả: biểu đồ, nhận xét, bất thường, cảnh báo."""
+    names = {c["name"] for c in outcome.columns}
+    if not (chart and chart.get("x") in names and chart.get("y") in names):
+        chart = _infer_chart(outcome.columns, outcome.rows)
+    warnings = []
+    if outcome.truncated:
+        warnings.append(f"Chỉ hiển thị {settings.max_rows} dòng đầu tiên.")
+    if not outcome.rows:
+        warnings.append("Truy vấn không trả về dòng nào. Kiểm tra lại điều kiện lọc.")
+    return {
+        "columns": outcome.columns, "rows": outcome.rows, "chart": chart, "warnings": warnings,
+        "insight": insight.describe(outcome.columns, outcome.rows, chart, outcome.truncated),
+        "anomalies": insight.find_anomalies(outcome.columns, outcome.rows, chart),
+    }
+
+
 def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
-        conversation_id: Optional[str] = None) -> AskResponse:
+        conversation_id: Optional[str] = None, on_step: Step = lambda _name: None) -> AskResponse:
+    """on_step nhận tên bước đang làm: viet_sql, kiem_duyet, chay, sua_loi, doc_ket_qua."""
     started = time.perf_counter()
     attempts = 1
-    tokens = 0
+    usage = _Usage()
     blocked_reason: Optional[str] = None
+    key = _question_key(question, user)
 
     def finish(**fields: Any) -> AskResponse:
-        meta = dict(result.meta)
-        meta.update(attempts=attempts, tokens=tokens, latency_ms=int((time.perf_counter() - started) * 1000))
+        meta = {**result.meta, **usage.meta(), "attempts": attempts, "answer_from_cache": kept is not None,
+                "latency_ms": int((time.perf_counter() - started) * 1000)}
         resp = AskResponse(meta=meta, **fields)
         resp.query_id = _log(user, question, resp, attempts, meta["latency_ms"], blocked_reason, conversation_id)
         return resp
 
-    result: AIResult = pipeline.generate_sql(question, user, history or [])
-    tokens += int(result.meta.get("tokens", 0) or 0)
+    on_step("viet_sql")
+    # Câu hỏi nối tiếp phụ thuộc lượt trước nên không dùng lại câu trả lời cũ.
+    kept: Optional[AIResult] = None if history else cache.answers.get(key)
+    if kept is not None:
+        result = kept
+    else:
+        result = pipeline.generate_sql(question, user, history or [])
+        usage.add(result.meta)
 
     if result.status == "needs_clarification":
         return finish(status="needs_clarification", clarification=result.clarification,
-                      explanation=result.explanation)
+                      explanation=result.explanation, suggestions=result.suggestions)
     if result.status == "error" or not result.sql:
         return finish(status="error", explanation=result.explanation or "Không sinh được SQL.")
 
+    first = result
     sql = result.sql
     while True:
-        guard = check_sql(sql, user, settings.max_rows)
-        error_message: Optional[str] = None
-
-        if guard.allowed:
-            try:
-                columns, rows, truncated = run_readonly(guard.safe_sql, user, settings.max_rows)
-                sql = guard.safe_sql
-                break
-            except QueryError as exc:
-                error_message = str(exc)
-        elif guard.retryable:
-            error_message = guard.reason
-        else:
-            blocked_reason = guard.reason
-            return finish(status="blocked", sql=sql,
-                          explanation=f"Câu truy vấn bị chặn vì lý do an toàn: {guard.reason}")
+        on_step("kiem_duyet")
+        try:
+            on_step("chay")
+            outcome = runner.run(sql, user)
+            break
+        except runner.NeedsApproval as exc:
+            blocked_reason = exc.reason
+            return finish(status="needs_approval", sql=exc.sql, explanation=first.explanation, approval_tables=exc.tables)
+        except TooExpensive as exc:
+            blocked_reason = str(exc)
+            return finish(status="blocked", sql=sql, explanation=str(exc))
+        except runner.Blocked as exc:
+            if not exc.retryable:
+                blocked_reason = exc.reason
+                return finish(status="blocked", sql=sql, explanation=f"Câu truy vấn bị chặn vì lý do an toàn: {exc.reason}")
+            error_message = exc.reason
+        except QueryError as exc:
+            error_message = str(exc)
 
         # SQL lỗi → cho AI tự sửa (tối đa max_repair_attempts lần)
         if attempts > settings.max_repair_attempts:
             return finish(status="error", sql=sql,
                           explanation=f"Không chạy được truy vấn sau {attempts} lần thử: {error_message}")
-        result = pipeline.repair_sql(question, sql, error_message or "", user)
-        tokens += int(result.meta.get("tokens", 0) or 0)
+        on_step("sua_loi")
+        result = pipeline.repair_sql(question, sql, error_message, user)
+        usage.add(result.meta)
         attempts += 1
         if result.status != "ok" or not result.sql:
             return finish(status="error", sql=sql, explanation=result.explanation or "AI không sửa được truy vấn.")
         sql = result.sql
 
-    warnings: list[str] = []
-    if truncated:
-        warnings.append(f"Chỉ hiển thị {settings.max_rows} dòng đầu tiên.")
-    if not rows:
-        warnings.append("Truy vấn không trả về dòng nào. Kiểm tra lại điều kiện lọc.")
+    on_step("doc_ket_qua")
+    suggestions = result.suggestions or first.suggestions
+    if kept is None and not history:
+        cache.answers.put(key, AIResult(status="ok", sql=sql, explanation=result.explanation, chart_hint=result.chart_hint,
+                                        suggestions=suggestions, meta={"model": result.meta.get("model")}))
+    return finish(status="ok", sql=outcome.sql, explanation=result.explanation, suggestions=suggestions,
+                  **_read(outcome, result.chart_hint))
 
-    return finish(
-        status="ok",
-        sql=sql,
-        explanation=result.explanation,
-        columns=columns,
-        rows=rows,
-        chart=result.chart_hint or _infer_chart(columns),
-        warnings=warnings,
-    )
+
+def run_sql(sql: str, question: str, user: UserContext) -> AskResponse:
+    """Chạy câu SQL do người dùng tự sửa. Không gọi AI, nhưng vẫn qua đủ các lớp kiểm duyệt và vẫn ghi nhật ký."""
+    started = time.perf_counter()
+    reason: Optional[str] = None
+    try:
+        outcome = runner.run(sql, user)
+        fields: dict[str, Any] = {"status": "ok", "sql": outcome.sql, "explanation": "Kết quả của câu SQL bạn đã sửa.",
+                                  **_read(outcome, None)}
+    except runner.NeedsApproval as exc:
+        reason = exc.reason
+        fields = {"status": "needs_approval", "sql": exc.sql, "approval_tables": exc.tables}
+    except (runner.Blocked, TooExpensive) as exc:
+        reason = str(exc)
+        fields = {"status": "blocked", "sql": sql, "explanation": f"Câu SQL bị chặn: {exc}"}
+    except QueryError as exc:
+        fields = {"status": "error", "sql": sql, "explanation": f"CSDL báo lỗi: {exc}"}
+    latency = int((time.perf_counter() - started) * 1000)
+    resp = AskResponse(meta={"latency_ms": latency, "edited": True}, **fields)
+    resp.query_id = _log(user, question, resp, 1, latency, reason, None)
+    return resp
+
+
+def show(sql: str, user: UserContext, chart: Optional[dict] = None) -> dict[str, Any]:
+    """Chạy lại một câu đã lưu (kết quả ghim, truy vấn đã duyệt). Lỗi để nơi gọi xử lý."""
+    outcome = runner.run(sql, user)
+    return {"sql": outcome.sql, **_read(outcome, chart)}

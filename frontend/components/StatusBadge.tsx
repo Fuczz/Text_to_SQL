@@ -7,6 +7,7 @@ const STATUS: Record<AskStatus, { label: string; className: string; icon: string
     className: "text-warn",
     icon: "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01",
   },
+  needs_approval: { label: "Cần duyệt", className: "text-warn", icon: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" },
   blocked: { label: "Bị chặn", className: "text-danger", icon: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9.5 9.5l5 5M14.5 9.5l-5 5" },
   error: { label: "Lỗi", className: "text-danger", icon: "M12 8v5M12 16.5v.01M10.3 3.9L2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" },
 };

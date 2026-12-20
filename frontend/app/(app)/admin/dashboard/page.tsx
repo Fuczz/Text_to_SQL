@@ -7,16 +7,16 @@ import { RequireRole } from "@/components/AppShell";
 import Benchmark from "@/components/Benchmark";
 import StatTile from "@/components/StatTile";
 import StatusBadge, { STATUS_LABEL } from "@/components/StatusBadge";
-import { getAdminLogs } from "@/lib/api";
+import { getAdminLogs, getAiOverview } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { countPerDay, formatPercent, formatSeconds, median, percentile } from "@/lib/stats";
-import type { AskStatus, LogItem } from "@/lib/types";
+import { ROLE_LABEL, type AiOverview, type AskStatus, type LogItem } from "@/lib/types";
 
 // Thư viện biểu đồ nặng (khoảng 140 KB nén): chỉ tải khi cần vẽ.
 const QueriesPerDay = dynamic(() => import("@/components/QueriesPerDay"), { ssr: false, loading: () => <div className="h-56" /> });
 
 const NUM = new Intl.NumberFormat("vi-VN");
-const STATUSES: AskStatus[] = ["ok", "needs_clarification", "blocked", "error"];
+const STATUSES: AskStatus[] = ["ok", "needs_clarification", "needs_approval", "blocked", "error"];
 const RANGES = [
   { key: "all", label: "Tất cả", days: null },
   { key: "1", label: "24 giờ", days: 1 },
@@ -42,12 +42,93 @@ function Panel({ title, i, children, aside }: { title: string; i: number; childr
   );
 }
 
-/** Chỗ dành cho chỉ số chưa có nguồn dữ liệu thật: nói rõ đang chờ gì, không vẽ số giả. */
-function Waiting({ need }: { need: ReactNode }) {
+const usd = (n: number | null) => (n === null ? "chưa có giá" : `$${n.toLocaleString("vi-VN", { maximumFractionDigits: n < 1 ? 4 : 2 })}`);
+
+interface Bar {
+  label: string;
+  text: string;
+  parts: { value: number; color: string }[];
+}
+
+/** Các dòng nhãn, thanh, số; mọi thanh tính theo cùng một mức lớn nhất. */
+function Bars({ rows }: { rows: Bar[] }) {
+  const max = Math.max(...rows.map((r) => r.parts.reduce((n, p) => n + p.value, 0))) || 1;
   return (
-    <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-      Chưa có dữ liệu. {need}
-    </p>
+    <ul className="space-y-3 text-sm">
+      {rows.map((r) => (
+        <li key={r.label}>
+          <div className="flex flex-wrap justify-between gap-x-3">
+            <span>{r.label}</span>
+            <span className="text-muted tabular-nums">{r.text}</span>
+          </div>
+          <div className="mt-1.5 flex h-2 gap-0.5" aria-hidden>
+            {r.parts.map((p, i) => p.value > 0 && <i key={i} className="block rounded-full" style={{ width: `${(100 * p.value) / max}%`, background: p.color }} />)}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const None = ({ children }: { children: ReactNode }) => <p className="py-4 text-center text-sm text-muted">{children}</p>;
+
+/** Chi phí, phản hồi và vai trò: backend tính trên toàn bộ nhật ký 30 ngày, không theo bộ lọc phía trên. */
+function Overview({ o }: { o: AiOverview }) {
+  const rated = o.theo_ngay.filter((d) => d.dung + d.sai > 0).slice(-10);
+  return (
+    <>
+      <Panel
+        title="Chi phí AI 30 ngày qua"
+        i={13}
+        aside={<span className="text-xs text-muted">Ước tính theo bảng giá LiteLLM; dùng gói miễn phí thì không bị tính tiền</span>}
+      >
+        <p className="text-3xl font-semibold tabular-nums">{usd(o.tong.chi_phi)}</p>
+        <p className="mt-1 mb-4 text-sm text-muted">
+          {NUM.format(o.tong.so_cau)} câu hỏi, {NUM.format(o.tong.tu_bo_nho)} câu dùng lại SQL đã có nên không tốn tiền.
+          {o.tong.chua_co_gia > 0 && ` ${NUM.format(o.tong.chua_co_gia)} câu chưa rõ chi phí (hỏi trước khi hệ thống ghi chi phí, hoặc model chưa có giá).`}
+        </p>
+        <Bars
+          rows={o.theo_model
+            .filter((m) => m.tokens > 0)
+            .map((m) => ({
+              label: m.ten,
+              text: `${usd(m.chi_phi)}, ${NUM.format(m.so_cau)} câu, ${NUM.format(m.tokens)} token`,
+              parts: [{ value: m.chi_phi ?? 0, color: "var(--chart)" }],
+            }))}
+        />
+      </Panel>
+      <div className="grid gap-x-4 md:grid-cols-2">
+        <Panel title="Phản hồi Đúng/Sai 30 ngày qua" i={14}>
+          {rated.length ? (
+            <Bars
+              rows={rated.map((d) => ({
+                label: `${d.moc.slice(8)}/${d.moc.slice(5, 7)}`,
+                text: `${d.dung} đúng, ${d.sai} sai`,
+                parts: [
+                  { value: d.dung, color: "var(--chart)" },
+                  { value: d.sai, color: "var(--danger)" },
+                ],
+              }))}
+            />
+          ) : (
+            <None>Chưa có ai đánh giá câu trả lời.</None>
+          )}
+        </Panel>
+        <Panel title="Câu hỏi theo vai trò 30 ngày qua" i={15}>
+          {o.theo_vai_tro.length ? (
+            <Bars
+              rows={o.theo_vai_tro.map((r) => ({
+                label: ROLE_LABEL[r.ten] ?? r.ten,
+                text: `${NUM.format(r.so_cau)} câu`,
+                parts: [{ value: r.so_cau, color: "var(--chart)" }],
+              }))}
+            />
+          ) : (
+            <None>Chưa có câu hỏi nào.</None>
+          )}
+        </Panel>
+      </div>
+    </>
   );
 }
 
@@ -81,6 +162,7 @@ function Dashboard() {
   const [logs, setLogs] = useState<LogItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [overview, setOverview] = useState<AiOverview | null>(null);
   const [range, setRange] = useState<RangeKey>("all");
   const [model, setModel] = useState("all");
   const [status, setStatus] = useState<AskStatus | "all">("all");
@@ -90,6 +172,9 @@ function Dashboard() {
     setError(null);
     getAdminLogs()
       .then((data) => !cancelled && setLogs(data))
+      .catch((err) => !cancelled && setError(errorText(err)));
+    getAiOverview(30)
+      .then((data) => !cancelled && setOverview(data))
       .catch((err) => !cancelled && setError(errorText(err)));
     return () => {
       cancelled = true;
@@ -235,7 +320,7 @@ function Dashboard() {
             <QueriesPerDay data={view.perDay} />
           </Panel>
 
-          <Panel title="Theo model" i={12} aside={<span className="text-xs text-muted">Chi phí ước lượng: chờ bảng giá theo model</span>}>
+          <Panel title="Theo model" i={12}>
             <div className="overflow-auto rounded-2xl border border-line">
               <table className="w-full text-sm">
                 <thead className="bg-solid text-left">
@@ -266,18 +351,9 @@ function Dashboard() {
         </>
       )}
 
-      {(view || error) && (
-        <div className="grid gap-x-4 md:grid-cols-2">
-          <Panel title="Phản hồi Đúng/Sai theo thời gian" i={13}>
-            <Waiting need={<>Cần API thống kê phản hồi từ Backend (bảng <code>app.feedback</code> nối với nhật ký).</>} />
-          </Panel>
-          <Panel title="Truy vấn theo vai trò" i={14}>
-            <Waiting need={<>Nhật ký hiện chỉ có <code>user_id</code>, chưa có vai trò; cần Backend trả thêm vai trò.</>} />
-          </Panel>
-        </div>
-      )}
+      {overview && <Overview o={overview} />}
 
-      <Panel title="Benchmark các model" i={15}>
+      <Panel title="Benchmark các model" i={16}>
         <Benchmark />
       </Panel>
     </main>

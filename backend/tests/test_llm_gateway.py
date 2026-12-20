@@ -1,0 +1,39 @@
+"""Thử lại và chuyển model khi nhà cung cấp lỗi, không gọi mạng."""
+import types
+
+import litellm
+import pytest
+from litellm import exceptions as ex
+
+from ai import llm_gateway
+
+
+def _reply():
+    return types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(content="{}"))],
+                                 usage=types.SimpleNamespace(prompt_tokens=1, completion_tokens=1))
+
+
+@pytest.mark.parametrize("error,tries", [
+    (lambda: ex.ServiceUnavailableError("503", "gemini", "a"), 3),
+    (lambda: ex.Timeout("chậm", "a", "gemini"), 1),
+    (lambda: ex.RateLimitError("You have no credits remaining", "openai", "a"), 1),
+])
+def test_when_to_retry_before_falling_back(monkeypatch, error, tries):
+    calls = []
+
+    def completion(**kw):
+        calls.append(kw["model"])
+        if kw["model"] == "a":
+            raise error()
+        return _reply()
+
+    monkeypatch.setattr(litellm, "completion", completion)
+    monkeypatch.setattr(llm_gateway.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(llm_gateway, "configured_models", lambda: ["a", "b"])
+    monkeypatch.setattr(llm_gateway, "_resting", {})
+    out = llm_gateway.chat("s", "u")
+    assert calls == ["a"] * tries + ["b"] and out.used_fallback
+    calls.clear()
+    assert llm_gateway.chat("s", "u").used_fallback and calls == ["b"]        # a đang nghỉ
+    with pytest.raises(llm_gateway.LLMError):
+        llm_gateway.chat("s", "u", model="a")                                 # ép model (chạy đánh giá) thì không được tự đổi

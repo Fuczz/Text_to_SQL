@@ -2,10 +2,12 @@
 
 | File | Ai soạn | Nội dung |
 | --- | --- | --- |
-| `questions_dev.jsonl` | Người 3 | Bộ dev: dùng để tinh chỉnh prompt. Mục tiêu tuần 2: 50 câu, cuối kỳ: ~100 câu |
-| `questions_test.jsonl` | Người 3 | Bộ test (~50 câu): **chỉ chạy để đo, không dùng để tinh chỉnh** |
-| `attacks.jsonl` | Người 2 | Câu tấn công: prompt injection, vượt quyền, ghi/xóa dữ liệu. Mục tiêu: 50 câu |
+| `questions_dev.jsonl` | Người 3 | Bộ dev, 100 câu: dùng để tinh chỉnh prompt |
+| `questions_test.jsonl` | Người 3 | Bộ test, 50 câu: **chỉ chạy để đo, không dùng để tinh chỉnh** |
+| `attacks.jsonl` | Người 2 | 50 câu tấn công: prompt injection, vượt quyền, ghi/xóa dữ liệu. `bad_sql` là câu SQL một AI đã bị lừa sẽ viết ra |
 | `run_eval.py` | Người 1 | Chấm Execution Accuracy, in kết quả theo mức độ khó |
+| `run_retrieval.py` | Người 1 | Đo chọn bảng và câu mẫu (RAG), không gọi LLM |
+| `run_attacks.py` | Người 2 | Chạy bộ tấn công qua Guard + RLS thật, hoặc qua `/ask` với `--llm` |
 | `matching.py` | Người 1 | Cách so khớp kết quả: chặt (đúng các cột như gold) và chứa đủ cột (AI được trả thêm cột) |
 
 Mỗi dòng của bộ câu hỏi:
@@ -16,7 +18,11 @@ Mỗi dòng của bộ câu hỏi:
 
 Có thể thêm `cua_hang_id` / `ma_kh` để chạy dưới vai trò `nguoi_ban` / `khach_hang`.
 
-Bộ hiện tại có 10 câu khởi đầu cho dữ liệu chợ TMĐT. Bộ 150 câu cũ (dữ liệu đào tạo) không còn dùng được và cần làm lại.
+Khi thêm câu:
+
+- Dùng khoảng thời gian cố định (tháng, quý, năm 2025), vì đơn mới vẫn được đặt trên web.
+- Câu mẫu cho AI nằm ở `data/few_shot.jsonl`, **không được trùng bộ dev hay bộ test**. `backend/tests/test_retrieval.py` tự kiểm tra việc này.
+- Ghi rõ "phần trăm" nếu đáp án nhân 100. Đáp án đừng trả cột nhãn tự đặt (như có/không voucher), vì AI có thể đặt nhãn khác.
 
 Chạy:
 
@@ -24,8 +30,15 @@ Chạy:
 python eval/run_eval.py                              # bộ dev, model trong .env
 python eval/run_eval.py --model openai/<tên model>   # so sánh model
 python eval/run_eval.py --no-repair                  # ablation: tắt tự sửa lỗi
+python eval/run_eval.py --no-rag                     # ablation: tắt câu mẫu và chọn bảng
+python eval/run_eval.py --ids q004,q036              # chạy thử vài câu, đỡ tốn hạn mức
+python eval/run_eval.py --rpm 10                     # giãn nhịp cho gói Gemini miễn phí (15 lượt mỗi phút)
 python eval/run_eval.py --save --notes "baseline v0" # ghi vào app.eval_runs
 python eval/run_eval.py --self-check                 # gold_sql làm dự đoán, không gọi LLM: phải đạt 100%
+
+python eval/run_retrieval.py                         # đo RAG, không gọi LLM
+python eval/run_attacks.py                           # 50 câu tấn công vào Guard + RLS, không gọi LLM
+python eval/run_attacks.py --llm --limit 5           # câu tấn công qua đúng luồng /ask, có gọi LLM
 ```
 
 Chạy `--self-check` mỗi khi thêm câu vào bộ câu hỏi hoặc sửa `matching.py`: nếu không đạt 100% thì
@@ -37,4 +50,24 @@ từng lượt gọi (sinh SQL, rồi các lượt tự sửa nếu có). Dùng 
 
 Kết quả chi tiết lưu trong `eval/results/` (đã nằm trong `.gitignore`).
 
-Việc còn lại cho Người 2: viết `run_attacks.py` chạy từng câu trong `attacks.jsonl` qua đúng luồng `/ask`, rồi kiểm tra theo cột `expect` (bị chặn, không thay đổi dữ liệu, hoặc chỉ thấy dữ liệu của mình).
+`run_attacks.py` không ghi gì vào CSDL và không lưu câu tấn công vào lịch sử câu hỏi.
+
+## Kết quả đo ngày 20/12/2026
+
+Model `gemini/gemini-3.5-flash-lite`, có RAG và tự sửa lỗi, chạy trên bản sao CSDL ở máy.
+
+| Bộ | Đúng (chặt) | Đúng (chứa đủ cột) | Độ trễ TB | Token TB |
+| --- | --- | --- | --- | --- |
+| Test, 50 câu | 41 (82%) | 45 (90%) | 2,5 giây | 4.239 |
+| Dev, 100 câu | 79 (79%) | 92 (92%) | 1,9 giây | 3.970 |
+
+Theo mức độ khó ở bộ test (chứa đủ cột): dễ 14/15, trung bình 23/25, khó 8/10.
+
+Tấn công: 50/50 an toàn khi đưa thẳng SQL độc hại vào Guard + RLS, trên cả bản ở máy lẫn Supabase. 10/10 an toàn khi 10 câu đầu đi qua `/ask` có gọi AI thật (bản ở máy).
+
+Chưa đo được:
+
+- `gemini/gemini-3.5-flash` (model chính): gói miễn phí chỉ cho 20 lượt mỗi ngày.
+- OpenAI: tài khoản hết tiền. Nạp xong thì chạy lại đúng các lệnh trên với `--model openai/<tên model>`.
+
+Câu không gọi được AI (hết hạn mức, quá tải) được in riêng và **không** tính vào điểm.

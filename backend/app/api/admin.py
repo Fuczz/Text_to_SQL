@@ -533,6 +533,8 @@ def ai_overview(ngay: int = Query(30, ge=1, le=365), _: UserContext = Depends(re
                        count(*) FILTER (WHERE l.status = 'blocked') AS chan, count(*) FILTER (WHERE l.status = 'needs_clarification') AS hoi_lai,
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY l.latency_ms) AS tre_giua,
                        percentile_cont(0.95) WITHIN GROUP (ORDER BY l.latency_ms) AS tre_95, coalesce(sum(l.tokens), 0) AS tokens,
+                       coalesce(sum(l.cost_usd), 0) AS chi_phi, count(*) FILTER (WHERE l.from_cache) AS tu_bo_nho,
+                       count(*) FILTER (WHERE l.tokens > 0 AND l.cost_usd IS NULL) AS chua_co_gia,
                        count(*) FILTER (WHERE f.rating = 1) AS dung, count(*) FILTER (WHERE f.rating = -1) AS sai,
                        count(DISTINCT l.user_id) AS so_nguoi
                 FROM app.query_logs l {LAST_RATING} WHERE {since}
@@ -541,9 +543,12 @@ def ai_overview(ngay: int = Query(30, ge=1, le=365), _: UserContext = Depends(re
             ),
             "theo_ngay": (
                 f"""
-                SELECT to_char(g, 'YYYY-MM-DD') AS moc, count(l.id) AS so_cau, count(l.id) FILTER (WHERE l.status = 'error') AS loi
+                SELECT to_char(g, 'YYYY-MM-DD') AS moc, count(l.id) AS so_cau, count(l.id) FILTER (WHERE l.status = 'error') AS loi,
+                       count(*) FILTER (WHERE f.rating = 1) AS dung, count(*) FILTER (WHERE f.rating = -1) AS sai,
+                       coalesce(sum(l.cost_usd), 0) AS chi_phi
                 FROM generate_series({NOW}::date - CAST(:n AS int) + 1, {NOW}::date, interval '1 day') g
                 LEFT JOIN app.query_logs l ON (l.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = g::date
+                {LAST_RATING}
                 GROUP BY g ORDER BY g
                 """,
                 {"n": ngay},
@@ -555,7 +560,8 @@ def ai_overview(ngay: int = Query(30, ge=1, le=365), _: UserContext = Depends(re
             ),
             "theo_model": (
                 f"SELECT coalesce(l.model, 'Không ghi') AS ten, count(*) AS so_cau, count(*) FILTER (WHERE l.status = 'ok') AS ok,"
-                f" percentile_cont(0.5) WITHIN GROUP (ORDER BY l.latency_ms) AS tre_giua, coalesce(sum(l.tokens), 0) AS tokens"
+                f" percentile_cont(0.5) WITHIN GROUP (ORDER BY l.latency_ms) AS tre_giua, coalesce(sum(l.tokens), 0) AS tokens,"
+                f" sum(l.cost_usd) AS chi_phi"
                 f" FROM app.query_logs l WHERE {since} GROUP BY 1 ORDER BY 2 DESC",
                 {"n": ngay},
             ),
@@ -567,7 +573,7 @@ def ai_overview(ngay: int = Query(30, ge=1, le=365), _: UserContext = Depends(re
 @router.get("/ai/logs")
 def ai_logs(
     q: str = Query("", max_length=100),
-    trang_thai: Literal["", "ok", "needs_clarification", "blocked", "error"] = "",
+    trang_thai: Literal["", "ok", "needs_clarification", "needs_approval", "blocked", "error"] = "",
     gop_y: Literal["", "dung", "sai"] = "",
     page: Page = 1,
     _: UserContext = Depends(require_admin),
@@ -576,7 +582,7 @@ def ai_logs(
         found = rows(
             conn,
             f"""
-            SELECT l.id, l.question, l.sql, l.status, l.blocked_reason, l.attempts, l.latency_ms, l.model, l.tokens, l.created_at,
+            SELECT l.id, l.question, l.sql, l.status, l.blocked_reason, l.attempts, l.latency_ms, l.model, l.tokens, l.cost_usd, l.created_at,
                    p.role, u.email, f.rating, f.comment, count(*) OVER () AS tong
             FROM app.query_logs l LEFT JOIN app.profiles p ON p.user_id = l.user_id LEFT JOIN auth.users u ON u.id = l.user_id {LAST_RATING}
             WHERE strpos(lower(l.question), lower(:q)) > 0 AND (CAST(:tt AS text) = '' OR l.status = :tt)

@@ -4,12 +4,14 @@
 # Mọi bảng/view dưới đây nằm trong schema "demo": chợ thương mại điện tử nhiều người bán
 # (supabase/migrations/002 và 003). Đơn mẫu từ 01/01/2025 đến 18/12/2026, sau đó là đơn đặt trên web Chợ Mây.
 # Thêm bảng mới vào migration thì nhớ mô tả ở đây và cấp quyền trong "roles".
+# tu_khoa = từ trong câu hỏi cho biết cần bảng này (ai/retrieval dùng để chọn bảng đưa vào prompt).
 # pii: true = dữ liệu cá nhân, không đưa vào kết quả trừ khi người hỏi được phép và thật sự cần.
 # =====================================================================
 
 tables:
   danh_muc:
     description: "Danh mục sản phẩm, 2 cấp: 12 danh mục cấp 1 (danh_muc_cha_id NULL) và các danh mục cấp 2"
+    tu_khoa: [danh mục, ngành hàng, nhóm hàng, loại hàng]
     columns:
       id:              {type: int,  description: "Mã danh mục; cấp 1 là 1-12, cấp 2 = cấp 1 * 100 + số thứ tự (101, 102, ... 1202)"}
       ten_danh_muc:    {type: text, description: "Tên danh mục, ví dụ 'Điện thoại & Phụ kiện', 'Máy tính & Điện tử', 'Tai nghe', 'Laptop'"}
@@ -17,6 +19,7 @@ tables:
 
   cua_hang:
     description: "Cửa hàng (người bán) trên sàn"
+    tu_khoa: [cửa hàng, shop, người bán, gian hàng, nhà bán, mall]
     columns:
       id:            {type: int,  description: "Mã số cửa hàng"}
       ma_cua_hang:   {type: text, description: "Mã cửa hàng dạng 'CH001'"}
@@ -28,6 +31,7 @@ tables:
 
   san_pham:
     description: "Sản phẩm đang hoặc đã từng bán; mỗi sản phẩm thuộc một cửa hàng và một danh mục cấp 2"
+    tu_khoa: [sản phẩm, mặt hàng, món, hàng hóa, giá niêm yết, giá gốc, tồn kho, trong kho, hết hàng, còn hàng, thương hiệu, hãng]
     columns:
       id:           {type: int,     description: "Mã số sản phẩm"}
       ma_sp:        {type: text,    description: "Mã sản phẩm dạng 'SP00001'"}
@@ -45,6 +49,7 @@ tables:
 
   khach_hang:
     description: "Khách hàng (người mua) đã đăng ký tài khoản"
+    tu_khoa: [khách, khách hàng, người mua, thành viên, giới tính, nhóm tuổi, hồ sơ của tôi]
     columns:
       ma_kh:           {type: text, description: "Mã khách hàng dạng 'KH000001'"}
       ho_ten:          {type: text, description: "Họ tên", pii: true}
@@ -58,6 +63,7 @@ tables:
 
   ma_giam_gia:
     description: "Mã giảm giá (voucher); cua_hang_id NULL là mã của sàn"
+    tu_khoa: [mã giảm giá, voucher, mã khuyến mãi, khuyến mãi, mã của sàn]
     columns:
       id:            {type: int,     description: "Mã số voucher"}
       ma_code:       {type: text,    description: "Mã người dùng nhập, ví dụ 'SALE1111-25', 'THANG03-26'"}
@@ -73,6 +79,7 @@ tables:
 
   don_hang:
     description: "Đơn hàng; mỗi đơn của một khách tại đúng một cửa hàng"
+    tu_khoa: [đơn, đơn hàng, đặt hàng, đặt mua, order, doanh thu, aov, gmv, trả hàng, hoàn hàng, hủy, tôi đã mua, tôi mua, chi tiêu, đã chi, chi nhiều, đã tiêu, mua hàng, bán chạy, bán được, voucher, cod]
     columns:
       id:                     {type: bigint,    description: "Mã số đơn"}
       ma_don:                 {type: text,      description: "Mã đơn hiển thị cho khách"}
@@ -92,6 +99,7 @@ tables:
 
   chi_tiet_don_hang:
     description: "Từng sản phẩm trong đơn hàng"
+    tu_khoa: [bán chạy, bán được, số lượng, món, mua chung, mặt hàng, mua những, đặt mua, tôi mua, tiền hàng, trả lại]
     columns:
       id:          {type: bigint,  description: "Khóa chính"}
       don_hang_id: {type: bigint,  fk: don_hang.id, description: "Đơn hàng"}
@@ -102,6 +110,7 @@ tables:
 
   thanh_toan:
     description: "Giao dịch tiền của đơn: thanh toán (dương) và hoàn tiền (âm)"
+    tu_khoa: [giao dịch, hoàn tiền, đã hoàn, tiền hoàn, hoàn lại, tiền thu được, thu tiền]
     columns:
       id:              {type: bigint,    description: "Khóa chính"}
       don_hang_id:     {type: bigint,    fk: don_hang.id, description: "Đơn hàng"}
@@ -112,6 +121,7 @@ tables:
 
   van_chuyen:
     description: "Thông tin giao hàng của đơn (đơn bị hủy trước khi gửi thì không có dòng)"
+    tu_khoa: [giao hàng, vận chuyển, giao trễ, trễ hẹn, giao tới, tới nơi, đang giao, ngày gửi, shipper]
     columns:
       don_hang_id:       {type: bigint, fk: don_hang.id, description: "Đơn hàng"}
       don_vi_van_chuyen: {type: text,   description: "'Giao Nhanh Việt', 'Tốc Hành 24h', 'Phương Nam Express', 'Sao Mai Logistics'"}
@@ -121,6 +131,7 @@ tables:
 
   danh_gia:
     description: "Đánh giá sản phẩm của khách sau khi nhận hàng"
+    tu_khoa: [đánh giá, sao, nhận xét, phản hồi, trả lời, review]
     columns:
       id:            {type: bigint,   description: "Khóa chính"}
       don_hang_id:   {type: bigint,   fk: don_hang.id, description: "Đơn hàng"}
@@ -134,6 +145,7 @@ tables:
 
   v_don_hang:
     description: "VIEW đơn hàng nối sẵn tên cửa hàng, có cột ngày, tháng và doanh_thu; ưu tiên dùng khi hỏi về đơn"
+    tu_khoa: [đơn, đơn hàng, doanh thu]
     columns:
       don_hang_id:            {type: bigint}
       ma_don:                 {type: text}
@@ -155,6 +167,7 @@ tables:
 
   v_doanh_thu_theo_thang:
     description: "VIEW tổng hợp toàn sàn theo tháng đặt hàng"
+    tu_khoa: [doanh thu, theo tháng, từng tháng, mỗi tháng, tháng nào, toàn sàn, số đơn, bao nhiêu đơn, khách mua, tháng này, tháng trước, tỷ lệ hủy, tỷ lệ trả hàng, đơn hủy, trả hàng]
     columns:
       thang:          {type: text,    description: "'YYYY-MM'"}
       so_don:         {type: bigint,  description: "Tổng số đơn (mọi trạng thái)"}
@@ -166,6 +179,7 @@ tables:
 
   v_doanh_thu_theo_cua_hang:
     description: "VIEW tổng hợp theo cửa hàng và tháng đặt hàng"
+    tu_khoa: [doanh thu, cửa hàng, shop, gian hàng, mall]
     columns:
       cua_hang_id:  {type: int}
       ten_cua_hang: {type: text}
@@ -178,6 +192,7 @@ tables:
 
   v_doanh_thu_theo_danh_muc:
     description: "VIEW số lượng bán và tiền hàng theo danh mục và tháng, chỉ tính đơn đã giao (trước voucher)"
+    tu_khoa: [danh mục, ngành hàng, bán được, bán ra, số lượng bán]
     columns:
       thang:                    {type: text, description: "'YYYY-MM'"}
       danh_muc_cap_1:           {type: text, description: "Tên danh mục cấp 1"}
@@ -187,6 +202,7 @@ tables:
 
   v_danh_gia_san_pham:
     description: "VIEW số đánh giá và số sao trung bình của từng sản phẩm"
+    tu_khoa: [đánh giá, sao, điểm, review]
     columns:
       san_pham_id:  {type: int}
       ma_sp:        {type: text}
@@ -199,6 +215,7 @@ tables:
 
   v_giao_hang:
     description: "VIEW giao hàng: số ngày giao và có trễ hẹn hay không"
+    tu_khoa: [giao hàng, vận chuyển, giao trễ, trễ hẹn, đúng hẹn, ngày giao, đơn vị vận chuyển, gửi đi, gửi trong]
     columns:
       don_hang_id:       {type: bigint}
       cua_hang_id:       {type: int}
@@ -257,11 +274,13 @@ synonyms:
   "Sài Gòn": "tinh_thanh = 'TP. Hồ Chí Minh'"
 
 # Bảng mỗi vai trò được hỏi. "*" = mọi bảng ở trên.
+# can_duyet: bảng nhạy cảm, vai trò đó hỏi được nhưng admin phải duyệt từng câu truy vấn rồi mới chạy.
 # RLS trong CSDL giới hạn thêm theo dòng (cửa hàng của mình, đơn của chính mình).
 roles:
   admin:      {tables: "*"}
   quan_ly:    {tables: [danh_muc, cua_hang, san_pham, ma_giam_gia, v_doanh_thu_theo_thang, v_doanh_thu_theo_cua_hang,
-                        v_doanh_thu_theo_danh_muc, v_danh_gia_san_pham, v_giao_hang]}
+                        v_doanh_thu_theo_danh_muc, v_danh_gia_san_pham, v_giao_hang],
+               can_duyet: [khach_hang, don_hang]}
   nguoi_ban:  {tables: [danh_muc, cua_hang, san_pham, ma_giam_gia, don_hang, chi_tiet_don_hang, thanh_toan, van_chuyen,
                         danh_gia, v_don_hang, v_doanh_thu_theo_thang, v_doanh_thu_theo_cua_hang,
                         v_doanh_thu_theo_danh_muc, v_danh_gia_san_pham, v_giao_hang]}

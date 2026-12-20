@@ -40,6 +40,9 @@ def _meta(resp: llm_gateway.LLMResponse) -> dict:
         "tokens": resp.total_tokens,
         "llm_latency_ms": resp.latency_ms,
         "used_fallback": resp.used_fallback,
+        "prompt_tokens": resp.prompt_tokens,
+        "completion_tokens": resp.completion_tokens,
+        "cost_usd": resp.cost_usd,
     }
 
 
@@ -57,6 +60,8 @@ def _to_result(data: dict, resp: llm_gateway.LLMResponse) -> AIResult:
         explanation=data.get("explanation"),
         chart_hint=chart,
         clarification=data.get("clarification"),
+        suggestions=[str(s).strip()[:200] for s in data.get("suggestions") or [] if str(s).strip()][:3]
+        if isinstance(data.get("suggestions"), list) else [],
         meta=_meta(resp),
     )
 
@@ -97,6 +102,19 @@ def _call(user_prompt: str, model: Optional[str]) -> AIResult:
         return AIResult(status="error", explanation=f"Không đọc được phản hồi của LLM: {exc}", meta=_meta(resp))
 
 
+def build_context(question: str, user_ctx: UserContext) -> tuple[Optional[list[str]], list[dict], str]:
+    """(bảng được mô tả chi tiết, câu mẫu, phần lược đồ) đưa vào prompt sinh SQL."""
+    examples = retrieve_examples(question, k=5, user=user_ctx)
+    tables = retrieve_tables(question, user_ctx.allowed_tables, examples)
+    others = None
+    if tables is not user_ctx.allowed_tables and tables is not None:
+        chosen = {t.lower() for t in tables}
+        permitted = None if user_ctx.allowed_tables is None else {t.lower() for t in user_ctx.allowed_tables}
+        others = [t for t in semantic.load_semantic_layer()["tables"]
+                  if t.lower() not in chosen and (permitted is None or t.lower() in permitted)]
+    return tables, examples, semantic.render_schema(tables, others, user_ctx.approval_tables)
+
+
 def generate_sql(
     question: str,
     user_ctx: UserContext,
@@ -104,10 +122,12 @@ def generate_sql(
     *,
     model: Optional[str] = None,
 ) -> AIResult:
-    tables = retrieve_tables(question, user_ctx.allowed_tables)
+    # Câu hỏi nối tiếp ("còn tháng trước thì sao?") thiếu ngữ cảnh: ghép lượt gần nhất để chọn đúng bảng.
+    topic = f"{history[-1].question} {question}" if history else question
+    _, examples, schema = build_context(topic, user_ctx)
     user_prompt = Template(_prompt("generate_sql.md")).safe_substitute(
-        schema=semantic.render_schema(tables),
-        examples=_fmt_examples(retrieve_examples(question, k=5)),
+        schema=schema,
+        examples=_fmt_examples(examples),
         history=_fmt_history(history),
         user=_fmt_user(user_ctx),
         question=question,
@@ -124,7 +144,7 @@ def repair_sql(
     model: Optional[str] = None,
 ) -> AIResult:
     user_prompt = Template(_prompt("repair_sql.md")).safe_substitute(
-        schema=semantic.render_schema(user_ctx.allowed_tables),
+        schema=semantic.render_schema(user_ctx.allowed_tables, None, user_ctx.approval_tables),
         user=_fmt_user(user_ctx),
         question=question,
         bad_sql=bad_sql,

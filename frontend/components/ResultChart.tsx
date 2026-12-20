@@ -6,9 +6,12 @@ import { useFullMotion } from "@/lib/motion";
 import type { ChartHint, Column } from "@/lib/types";
 
 const TICK = { fontSize: 12, fill: "var(--muted)" };
+const SHORT = new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 2 });
+const FULL = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 });
 const TOOLTIP = {
   cursor: { fill: "var(--line)", stroke: "var(--line)" },
   contentStyle: { background: "var(--solid)", border: "1px solid var(--line)", borderRadius: 14, color: "var(--ink)" },
+  formatter: (v: unknown) => (typeof v === "number" ? FULL.format(v) : String(v)),
   itemStyle: { color: "var(--ink)" },
 };
 
@@ -48,7 +51,7 @@ export default function ResultChart({ chart, columns, rows }: Props) {
               {gradient}
               <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey={chart.x} tick={TICK} stroke="var(--line)" />
-              <YAxis tick={TICK} stroke="var(--line)" />
+              <YAxis tick={TICK} stroke="var(--line)" tickFormatter={(v: number) => SHORT.format(v)} width={72} />
               <Tooltip {...TOOLTIP} />
               <Area
                 type="monotone"
@@ -65,7 +68,7 @@ export default function ResultChart({ chart, columns, rows }: Props) {
               {gradient}
               <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey={chart.x} tick={TICK} stroke="var(--line)" interval={0} />
-              <YAxis tick={TICK} stroke="var(--line)" />
+              <YAxis tick={TICK} stroke="var(--line)" tickFormatter={(v: number) => SHORT.format(v)} width={72} />
               <Tooltip {...TOOLTIP} />
               <Bar
                 dataKey={chart.y}

@@ -16,11 +16,14 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pytest -q
 
-  frontend-build:
+  web-build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        web: [frontend, shop, admin]
     defaults:
       run:
-        working-directory: frontend
+        working-directory: ${{ matrix.web }}
     env:
       NEXT_PUBLIC_USE_MOCK: "true"
     steps:

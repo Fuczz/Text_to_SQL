@@ -15,7 +15,7 @@ const QueriesPerDay = dynamic(() => import("@/components/QueriesPerDay"), { ssr:
 
 const TIME = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 const NUM = new Intl.NumberFormat("vi-VN");
-const STATUSES: AskStatus[] = ["ok", "needs_clarification", "blocked", "error"];
+const STATUSES: AskStatus[] = ["ok", "needs_clarification", "needs_approval", "blocked", "error"];
 
 function Logs() {
   const { errorText } = useSession();

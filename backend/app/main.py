@@ -15,18 +15,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
 from backend.app.api.admin import router as admin_router
+from backend.app.api.assistant import router as assistant_router
 from backend.app.api.manage import router as manage_router
 from backend.app.api.market import router as market_router
 from backend.app.api.routes import router
 from backend.app.api.seller import router as seller_router
 from backend.app.api.shop import router as shop_router, warm_up
 from backend.app.config import settings
+from backend.app.services.knowledge import load_at_start
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    load_at_start()      # trước khi nhận câu hỏi đầu tiên
     threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
     yield
 
@@ -45,6 +48,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
+app.include_router(assistant_router)
 app.include_router(shop_router)
 app.include_router(market_router)
 app.include_router(manage_router)

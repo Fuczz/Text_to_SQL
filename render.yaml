@@ -1,0 +1,31 @@
+# Backend trên Render: New → Blueprint → chọn repo này. Render hỏi giá trị các biến "sync: false" lúc tạo; không ghi key vào file.
+# Ba web đặt trên Vercel, xem docs/Trien_khai.md.
+services:
+  - type: web
+    name: text2sql-api
+    runtime: docker
+    region: singapore        # gần người dùng Việt Nam; nên cùng vùng với project Supabase
+    plan: free               # gói miễn phí ngủ sau một lúc không ai dùng, lượt đầu tiên sau đó chờ khoảng một phút
+    healthCheckPath: /health
+    autoDeploy: false        # bấm Deploy bằng tay, để không đưa code lên trước khi chạy migration
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: LLM_PRIMARY_MODEL
+        sync: false
+      - key: LLM_FALLBACK_MODEL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: APP_DATABASE_URL
+        sync: false
+      - key: DEMO_DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS     # địa chỉ ba web, cách nhau bằng dấu phẩy, không có dấu / ở cuối
+        sync: false
+      - key: LLM_TIMEOUT_SECONDS
+        value: "30"
+      - key: STATEMENT_TIMEOUT_MS
+        value: "5000"

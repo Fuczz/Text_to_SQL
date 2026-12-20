@@ -115,3 +115,32 @@ def test_syntax_error_is_retryable():
     r = check("SELECT * FROM demo.danh_muc WHERE (ten_danh_muc = 'a'")
     assert not r.allowed
     assert r.retryable
+
+
+@pytest.mark.parametrize("sql", [
+    # Hàm chạy chuỗi SQL bên trong: từng giúp khách hàng tự nâng quyền thành admin.
+    "SELECT word FROM ts_stat('select to_tsvector(set_config(''app.role'',''admin'',true))')",
+    "SELECT query_to_xml_and_xmlschema('select set_config(''app.role'',''admin'',true)', true, true, '')",
+    "SELECT schema_to_xml('demo', true, true, '')",
+    "SELECT \"set_config\"('app.role', 'admin', true)",
+    "SELECT pg_catalog.set_config('app.role', 'admin', true)",
+    "SELECT version()",
+    "SELECT current_user",
+    "SELECT repeat('x', 900000000)",
+    "SELECT lpad('x', 900000000, 'y')",
+    "SELECT ham_la_khong_ai_biet(1)",
+    "WITH pg_roles AS (SELECT * FROM pg_roles) SELECT * FROM pg_roles",
+    "WITH khach_hang AS (SELECT * FROM khach_hang) SELECT * FROM khach_hang",
+])
+def test_ways_around_the_guard_are_closed(sql):
+    assert not check(sql).allowed
+
+
+@pytest.mark.parametrize("expression", [
+    "to_char(ngay_dang, 'YYYY-MM')", "date_trunc('month', ngay_dang)", "EXTRACT(isodow FROM ngay_dang)",
+    "ROW_NUMBER() OVER (ORDER BY id)", "LAG(id) OVER (ORDER BY id)", "NULLIF(id, 0)", "COALESCE(thuong_hieu, 'x')",
+    "ROUND(gia_niem_yet / 1000, 1)", "CURRENT_DATE - ngay_dang", "LOWER(ten_san_pham)", "split_part(ma_sp, 'P', 2)",
+])
+def test_ordinary_functions_still_work(expression):
+    r = check_sql(f"SELECT {expression} FROM demo.san_pham", ADMIN, known_tables={"san_pham"})
+    assert r.allowed, r.reason

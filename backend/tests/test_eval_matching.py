@@ -62,3 +62,13 @@ def test_ket_qua_rong():
     assert match_strict([], [], ordered=False)
     assert match_relaxed([], [], ordered=False)
     assert not match_relaxed([("a",)], [], ordered=False)
+
+
+def test_nam_dang_chu_va_dang_so_la_mot():
+    assert match_strict([("2025", 10)], [(Decimal("2025"), Decimal("10.00"))], ordered=False)
+    assert not match_strict([("2025-01", 10)], [(2025, 10)], ordered=False)
+
+
+def test_tien_dong_bo_qua_phan_le():
+    assert match_strict([(Decimal("1234567.4132"),)], [(1234567,)], ordered=False)
+    assert not match_strict([(Decimal("1234568.4"),)], [(1234567,)], ordered=False)

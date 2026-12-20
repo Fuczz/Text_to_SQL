@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     max_repair_attempts: int = 2
     daily_question_limit: int = 50
     statement_timeout_ms: int = 5000
+    max_query_cost: float = 2_000_000   # chi phí ước lượng của EXPLAIN; câu nặng nhất trong bộ đánh giá khoảng 510.000
+    max_export_rows: int = 5000
+    approval_hours: int = 24            # duyệt xong thì chạy được trong bao lâu
+    answer_cache_seconds: int = 3600    # nhớ câu SQL của câu hỏi giống hệt, khỏi gọi lại AI
+    result_cache_seconds: int = 60      # nhớ kết quả của câu SQL giống hệt
 
     @property
     def cors_origin_list(self) -> list[str]:

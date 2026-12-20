@@ -18,10 +18,13 @@ interface NavItem {
 /** Menu theo vai trò. Ẩn menu chỉ để gọn giao diện; backend vẫn kiểm tra quyền ở từng API. */
 export const NAV: NavItem[] = [
   { href: "/chat", label: "Hỏi đáp" },
+  { href: "/board", label: "Bảng của tôi" },
   { href: "/history", label: "Lịch sử" },
+  { href: "/approvals", label: "Phê duyệt", roles: ["admin", "quan_ly"] },
   { href: "/admin/dashboard", label: "Tổng quan", roles: ["admin"] },
   { href: "/admin/logs", label: "Nhật ký", roles: ["admin"] },
   { href: "/admin/semantic", label: "Semantic Layer", roles: ["admin"] },
+  { href: "/admin/examples", label: "Câu mẫu", roles: ["admin"] },
 ];
 
 /** Web cửa hàng Chợ Mây là ứng dụng riêng (thư mục shop/), mở ở tab mới. */
@@ -62,6 +65,7 @@ function NavLinks({ items, className = "" }: { items: NavItem[]; className?: str
 export default function AppShell({ children }: { children: ReactNode }) {
   const { me, logout } = useSession();
   const items = NAV.filter((item) => !item.roles || item.roles.includes(me.role));
+  const oneRow = items.length <= 4; // admin có nhiều mục: để menu thành hàng riêng
 
   return (
     <>
@@ -70,7 +74,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <Link href="/chat" className="mr-1 font-semibold tracking-tight whitespace-nowrap sm:mr-2">
             Trợ lý<span className="hidden sm:inline"> hỏi dữ liệu</span>
           </Link>
-          <NavLinks items={items} className="hidden items-center gap-1 xl:flex" />
+          {oneRow && <NavLinks items={items} className="hidden items-center gap-1 xl:flex" />}
           <div className="ml-auto flex min-w-0 items-center gap-1.5 text-sm sm:gap-2">
             <span className="hidden text-muted sm:inline" title="Vai trò của bạn">
               {roleText(me)}
@@ -102,7 +106,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </Glass>
-        <NavLinks items={items} className="no-scrollbar mt-2 flex gap-1 overflow-x-auto px-1 pb-1 xl:hidden" />
+        <NavLinks items={items} className={`no-scrollbar mt-2 flex gap-1 overflow-x-auto px-1 py-1 ${oneRow ? "xl:hidden" : ""} rounded-full border border-line bg-solid/95`} />
       </header>
       {children}
     </>

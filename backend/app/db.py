@@ -84,6 +84,10 @@ class QueryError(Exception):
     """CSDL báo lỗi khi chạy SQL (thông báo được gửi lại cho AI để tự sửa)."""
 
 
+class TooExpensive(QueryError):
+    """CSDL ước lượng câu này quá nặng nên không chạy."""
+
+
 def _json_value(value: Any) -> Any:
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
@@ -109,6 +113,7 @@ def _column_type(values: list[Any]) -> str:
 
 def run_readonly(sql: str, user: UserContext, max_rows: int) -> tuple[list[dict], list[list[Any]], bool]:
     """Chạy SQL đã qua Guard trong transaction CHỈ ĐỌC, kèm ngữ cảnh người dùng cho RLS.
+    Ước lượng chi phí (EXPLAIN) trước; vượt max_query_cost thì không chạy.
 
     Trả về (columns, rows, truncated).
     """
@@ -117,6 +122,7 @@ def run_readonly(sql: str, user: UserContext, max_rows: int) -> tuple[list[dict]
         cur = raw.cursor()
         try:
             # Gửi chung một lượt; khối này xong (không lỗi) thì SQL của AI mới được chạy.
+            plan = raw.cursor()
             with raw.driver_connection.pipeline():
                 cur.execute("SET TRANSACTION READ ONLY")
                 cur.execute(
@@ -131,6 +137,10 @@ def run_readonly(sql: str, user: UserContext, max_rows: int) -> tuple[list[dict]
                         user.ma_kh or "",
                     ),
                 )
+                plan.execute("EXPLAIN (FORMAT JSON) " + sql)
+            cost = float(plan.fetchone()[0][0]["Plan"]["Total Cost"])
+            if cost > settings.max_query_cost:
+                raise TooExpensive("Câu này phải đọc quá nhiều dữ liệu. Hãy thu hẹp khoảng thời gian hoặc thêm điều kiện lọc.")
             # Không truyền tham số → psycopg không diễn giải ký tự % trong SQL của AI.
             cur.execute(sql)
             fetched = cur.fetchmany(max_rows + 1)

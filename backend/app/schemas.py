@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-AskStatus = Literal["ok", "needs_clarification", "blocked", "error"]
+AskStatus = Literal["ok", "needs_clarification", "needs_approval", "blocked", "error"]
 
 
 class AskRequest(BaseModel):
@@ -30,6 +30,10 @@ class AskResponse(BaseModel):
     rows: list[list[Any]] = []
     chart: Optional[dict[str, Any]] = None
     warnings: list[str] = []
+    insight: Optional[str] = None               # nhận xét bằng lời, tính từ kết quả
+    anomalies: list[dict[str, Any]] = []        # điểm lệch hẳn mức thường
+    suggestions: list[str] = []                 # câu có thể hỏi tiếp
+    approval_tables: list[str] = []             # bảng nhạy cảm khiến câu này phải chờ duyệt
     meta: dict[str, Any] = {}
 
 

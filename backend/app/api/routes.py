@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 
-from ai.semantic import load_semantic_layer
+from ai.semantic import load_semantic_layer, version as semantic_version
 from ai.types import Turn, UserContext
 from backend.app.api.market import SETTINGS_QUERY, merge_settings
 from backend.app.auth import get_current_user, require_admin
@@ -39,7 +39,8 @@ def _check_daily_limit(user: UserContext) -> None:
     with quick(app_engine) as conn:
         today, saved = many(
             conn,
-            ("SELECT count(*) AS so_cau FROM app.query_logs WHERE user_id = :uid AND created_at >= date_trunc('day', now())",
+            ("SELECT count(*) AS so_cau FROM app.query_logs WHERE user_id = :uid AND created_at >= date_trunc('day', now())"
+             " AND model IS NOT NULL AND NOT from_cache",
              {"uid": user.user_id}),
             SETTINGS_QUERY,
         )
@@ -72,14 +73,20 @@ def _open_conversation(cid: str, user: UserContext) -> list[Turn]:
     return [Turn(question=q, sql=sql) for q, sql in reversed(rows)]
 
 
-@router.post("/ask", response_model=AskResponse)
-def ask(req: AskRequest, user: UserContext = Depends(get_current_user)) -> AskResponse:
+def prepare_question(req: AskRequest, user: UserContext) -> tuple[list[Turn], str | None]:
+    """Kiểm tra hạn mức và lấy các lượt trước. Dùng chung cho /ask và /ask/stream."""
     if user.role != "admin":
         _check_daily_limit(user)
     if req.conversation_id is None:
-        return ask_service.ask(req.question, user, history=[])
+        return [], None
     cid = str(req.conversation_id)
-    return ask_service.ask(req.question, user, history=_open_conversation(cid, user), conversation_id=cid)
+    return _open_conversation(cid, user), cid
+
+
+@router.post("/ask", response_model=AskResponse)
+def ask(req: AskRequest, user: UserContext = Depends(get_current_user)) -> AskResponse:
+    history, cid = prepare_question(req, user)
+    return ask_service.ask(req.question, user, history, cid)
 
 
 @router.get("/history")
@@ -98,28 +105,23 @@ def history(user: UserContext = Depends(get_current_user)) -> list[dict]:
 @router.post("/feedback", status_code=status.HTTP_201_CREATED)
 def feedback(req: FeedbackRequest, user: UserContext = Depends(get_current_user)) -> dict:
     with app_engine.begin() as conn:
-        owner = conn.execute(
-            text("SELECT user_id FROM app.query_logs WHERE id = :qid"), {"qid": req.query_id}
-        ).scalar_one_or_none()
-        if owner is None or str(owner) != user.user_id:
+        asked = conn.execute(
+            text("SELECT user_id, question FROM app.query_logs WHERE id = :qid"), {"qid": req.query_id}
+        ).first()
+        if asked is None or str(asked.user_id) != user.user_id:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không tìm thấy câu hỏi")
         conn.execute(
             text("INSERT INTO app.feedback (query_id, user_id, rating, comment) VALUES (:qid, :uid, :r, :c)"),
             {"qid": req.query_id, "uid": user.user_id, "r": req.rating, "c": req.comment},
         )
+    if req.rating == -1:
+        ask_service.forget_answer(asked.question)
     return {"status": "ok"}
 
 
 @router.get("/semantic-layer")
 def get_semantic_layer(_: UserContext = Depends(require_admin)) -> dict:
-    return load_semantic_layer()
-
-
-@router.put("/semantic-layer")
-def put_semantic_layer(_: UserContext = Depends(require_admin)) -> dict:
-    # TODO (Người 2 + 3): lưu semantic layer vào CSDL (có lịch sử phiên bản) thay vì file YAML,
-    # rồi gọi ai.semantic.reload_semantic_layer().
-    raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, detail="Chưa làm")
+    return {**load_semantic_layer(), "version": semantic_version()}
 
 
 @router.get("/admin/logs")
@@ -128,12 +130,12 @@ def admin_logs(_: UserContext = Depends(require_admin)) -> list[dict]:
         rows = conn.execute(
             text(
                 "SELECT id, user_id, question, sql, status, blocked_reason, attempts,"
-                " latency_ms, model, tokens, created_at"
+                " latency_ms, model, tokens, cost_usd, from_cache, created_at"
                 " FROM app.query_logs ORDER BY created_at DESC LIMIT 200"
             )
         ).mappings().all()
     return [
         {**r, "id": str(r["id"]), "user_id": str(r["user_id"]) if r["user_id"] else None,
-         "created_at": r["created_at"].isoformat()}
+         "cost_usd": None if r["cost_usd"] is None else float(r["cost_usd"]), "created_at": r["created_at"].isoformat()}
         for r in rows
     ]

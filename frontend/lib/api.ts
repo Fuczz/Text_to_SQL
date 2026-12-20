@@ -1,5 +1,19 @@
 import { getSupabase } from "@/lib/supabase";
-import type { AskResponse, HistoryItem, LogItem, Me, Role, SemanticLayer } from "@/lib/types";
+import type {
+  AiOverview,
+  Approval,
+  AskResponse,
+  ChartHint,
+  Favorites,
+  HistoryItem,
+  LogItem,
+  Me,
+  Pin,
+  ResultData,
+  Role,
+  SemanticLayer,
+  WaitingExample,
+} from "@/lib/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
@@ -39,7 +53,7 @@ async function readError(res: Response): Promise<string> {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const url = USE_MOCK ? `/api/mock${path}` : `${API_URL}${path}`;
   const headers = { "Content-Type": "application/json", ...(await authHeaders()), ...init.headers };
   let res: Response;
@@ -50,17 +64,94 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (res.status === 401) throw new AuthError(await readError(res));
   if (!res.ok) throw new Error(await readError(res));
-  return (await res.json()) as T;
+  return res;
 }
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await (await send(path, init)).json()) as T;
+}
+
+const write = <T = unknown>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown) =>
+  request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 
 export const getMe = () => request<Me>("/me");
 export const getHistory = () => request<HistoryItem[]>("/history");
 export const getAdminLogs = () => request<LogItem[]>("/admin/logs");
 export const getSemanticLayer = () => request<SemanticLayer>("/semantic-layer");
 
-export function ask(question: string): Promise<AskResponse> {
-  return request<AskResponse>("/ask", { method: "POST", body: JSON.stringify({ question }) });
+/** Các bước backend báo về trong lúc trả lời (ask_service.ask). */
+export type AskStep = "viet_sql" | "kiem_duyet" | "chay" | "sua_loi" | "doc_ket_qua";
+
+/** Hỏi và nhận tiến trình từng bước. Cùng conversationId thì câu sau hiểu được câu trước. */
+export async function ask(question: string, conversationId: string | undefined, onStep: (s: AskStep) => void): Promise<AskResponse> {
+  const body = { question, conversation_id: conversationId };
+  if (USE_MOCK) return write<AskResponse>("POST", "/ask", body);
+  const res = await send("/ask/stream", { method: "POST", body: JSON.stringify(body) });
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    let chunk;
+    try {
+      chunk = await reader.read();
+    } catch {
+      throw new Error("Mất kết nối khi đang chờ trả lời. Hãy hỏi lại.");
+    }
+    if (chunk.done) throw new Error("Máy chủ ngắt giữa chừng. Hãy hỏi lại.");
+    buffer += decoder.decode(chunk.value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop()!;
+    for (const e of events) {
+      const data = JSON.parse(e.slice("data: ".length)) as { step?: AskStep; result?: AskResponse; error?: string };
+      if (data.step) onStep(data.step);
+      if (data.error) throw new Error(data.error);
+      if (data.result) return data.result;
+    }
+  }
 }
+
+export const runSql = (sql: string, question: string) => write<AskResponse>("POST", "/sql", { sql, question });
+
+export async function downloadResult(queryId: string, format: "csv" | "xlsx"): Promise<void> {
+  const res = await send("/export", { method: "POST", body: JSON.stringify({ query_id: queryId, format }) });
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `ket-qua.${format}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export const getFavorites = () => request<Favorites>("/favorites");
+export const addFavorite = (question: string) => write("POST", "/favorites", { question });
+export const removeFavorite = (id: string) => write("DELETE", `/favorites/${id}`);
+
+export const getPins = () => request<Pin[]>("/pins");
+export const addPin = (query_id: string, title: string, chart: ChartHint | null) => write("POST", "/pins", { query_id, title, chart });
+export const runPin = (id: string) => write<ResultData>("POST", `/pins/${id}/run`);
+export const orderPins = (ids: string[]) => write("PUT", "/pins/order", { ids });
+export const removePin = (id: string) => write("DELETE", `/pins/${id}`);
+
+export const getApprovals = () => request<Approval[]>("/approvals");
+export const requestApproval = (query_id: string, reason: string) => write("POST", "/approvals", { query_id, reason });
+export const decideApproval = (id: string, body: { approve: boolean; show_pii: boolean; note: string }) =>
+  write("POST", `/approvals/${id}/decide`, body);
+export const runApproved = (id: string) => write<ResultData>("POST", `/approvals/${id}/run`);
+
+export const saveSemanticLayer = (body: object) => write<{ version: number }>("PUT", "/semantic-layer", body);
+export const getLayerVersions = () =>
+  request<{ current: number; versions: { id: number; note: string | null; author: string | null; created_at: string }[] }>("/semantic-layer/versions");
+export const restoreLayer = (id: number) => write("POST", `/semantic-layer/versions/${id}/restore`);
+export const suggestDescriptions = (table: string) =>
+  write<{ suggestion: { description: string; tu_khoa: string[]; columns: Record<string, string> }; model: string }>("POST", "/semantic-layer/suggest", {
+    table,
+  });
+
+export const getExamples = () => request<{ waiting: WaitingExample[]; learned: { id: string; question: string; sql: string }[] }>("/admin/examples");
+export const acceptExample = (body: { query_id: string; question: string; sql: string }) => write("POST", "/admin/examples", body);
+export const dropExample = (id: string) => write("DELETE", `/admin/examples/${id}`);
+
+export const getAiOverview = (days: number) => request<AiOverview>(`/admin/ai/overview?ngay=${days}`);
 
 export async function sendFeedback(queryId: string, rating: 1 | -1, comment?: string): Promise<void> {
   await request("/feedback", {

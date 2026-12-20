@@ -11,6 +11,7 @@ sqlglot>=25
 litellm>=1.50
 tenacity>=8.2          # litellm cần khi bật retry
 pyyaml>=6.0
+openpyxl>=3.1          # xuất kết quả ra Excel
 
 # Test
 pytest>=8.0

@@ -1,7 +1,7 @@
 // Backend giả cho /me, /history, /feedback, /admin/logs, /semantic-layer (chỉ dùng khi NEXT_PUBLIC_USE_MOCK=true).
 // Vai trò lấy từ header X-Mock-Role do frontend gửi, để thử giao diện của cả bốn vai trò.
 import { NextResponse } from "next/server";
-import type { AskStatus, HistoryItem, LogItem, Me, Role, SemanticLayer } from "@/lib/types";
+import type { AiOverview, AskStatus, HistoryItem, LogItem, Me, Role, SemanticLayer } from "@/lib/types";
 
 const ROLES: Role[] = ["admin", "quan_ly", "nguoi_ban", "khach_hang"];
 
@@ -96,6 +96,19 @@ const SEMANTIC: SemanticLayer = {
   },
 };
 
+const OVERVIEW: AiOverview = {
+  tong: { so_cau: 200, tokens: 600_000, chi_phi: 1.24, tu_bo_nho: 12, chua_co_gia: 0, dung: 9, sai: 2 },
+  theo_ngay: [{ moc: "2026-01-02", so_cau: 20, dung: 9, sai: 2, chi_phi: 0.1 }],
+  theo_vai_tro: [
+    { ten: "admin", so_cau: 120 },
+    { ten: "quan_ly", so_cau: 80 },
+  ],
+  theo_model: [
+    { ten: MODELS[0], so_cau: 140, ok: 120, tokens: 450_000, chi_phi: 1.2 },
+    { ten: MODELS[1], so_cau: 60, ok: 50, tokens: 150_000, chi_phi: 0.04 },
+  ],
+};
+
 function roleOf(req: Request): Role {
   const r = req.headers.get("x-mock-role") as Role;
   return ROLES.includes(r) ? r : "admin";
@@ -129,12 +142,17 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
     return NextResponse.json(mine);
   }
   if (path === "admin/logs") return role === "admin" ? NextResponse.json(items(200, 14)) : adminOnly();
+  if (path === "favorites") return NextResponse.json({ saved: [], frequent: [{ question: QUESTIONS[0][0], times: 3 }] });
+  if (path === "pins" || path === "approvals") return NextResponse.json([]);
+  if (path === "admin/examples") return role === "admin" ? NextResponse.json({ waiting: [], learned: [] }) : adminOnly();
+  if (path === "semantic-layer/versions") return role === "admin" ? NextResponse.json({ current: 0, versions: [] }) : adminOnly();
+  if (path === "admin/ai/overview") return role === "admin" ? NextResponse.json(OVERVIEW) : adminOnly();
   if (path === "semantic-layer") return role === "admin" ? NextResponse.json(SEMANTIC) : adminOnly();
   return NextResponse.json({ detail: "Không có API này" }, { status: 404 });
 }
 
 export async function POST(_req: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const path = (await ctx.params).path.join("/");
-  if (path === "feedback") return NextResponse.json({ status: "ok" }, { status: 201 });
+  if (["feedback", "favorites", "pins", "approvals"].includes(path)) return NextResponse.json({ status: "ok" }, { status: 201 });
   return NextResponse.json({ detail: "Không có API này" }, { status: 404 });
 }

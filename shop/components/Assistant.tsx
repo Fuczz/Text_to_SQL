@@ -136,7 +136,7 @@ function Rate({ id }: { id: string }) {
   );
 }
 
-function Reply({ t, retry }: { t: Turn; retry: () => void }) {
+function Reply({ t, retry, ask }: { t: Turn; retry: () => void; ask: (q: string) => void }) {
   const a = t.answer;
   if (t.error)
     return (
@@ -152,6 +152,8 @@ function Reply({ t, retry }: { t: Turn; retry: () => void }) {
     <div className="space-y-3">
       {a.status === "needs_clarification" ? (
         <p>{a.clarification ?? "Bạn hỏi rõ hơn giúp mình nhé."}</p>
+      ) : a.status === "needs_approval" ? (
+        <p>Câu này cần dữ liệu khách hàng hoặc từng đơn hàng nên phải được admin duyệt. Hãy hỏi ở trang Trợ lý hỏi dữ liệu để gửi yêu cầu duyệt.</p>
       ) : a.status === "blocked" ? (
         <p>Câu này không trả lời được vì vượt quá quyền xem dữ liệu của bạn hoặc không phải câu hỏi tra số liệu.</p>
       ) : a.status === "error" ? (
@@ -164,6 +166,12 @@ function Reply({ t, retry }: { t: Turn; retry: () => void }) {
       ) : (
         <>
           <Result a={a} />
+          {a.insight && <p className="leading-6 font-semibold">{a.insight}</p>}
+          {a.anomalies?.map((x) => (
+            <p key={x.text} className="leading-6">
+              Bất thường: {x.text}
+            </p>
+          ))}
           {a.explanation && <p className="leading-6">{a.explanation}</p>}
           {a.warnings.map((w) => (
             <p key={w} className="text-muted">
@@ -177,6 +185,17 @@ function Reply({ t, retry }: { t: Turn; retry: () => void }) {
           <summary className="w-fit cursor-pointer py-1 hover:text-brand">Xem câu SQL</summary>
           <pre className="mt-1 max-h-60 overflow-auto rounded-sm bg-ink p-3 leading-5 text-white">{a.sql}</pre>
         </details>
+      )}
+      {!!a.suggestions?.length && (
+        <ul className="space-y-1 text-[0.8125rem]">
+          {a.suggestions.map((q) => (
+            <li key={q}>
+              <button onClick={() => ask(q)} className="py-1 text-left font-semibold text-brand hover:underline">
+                {q}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {a.query_id && a.status === "ok" && <div className="border-t border-line pt-1 text-xs text-muted"><Rate id={a.query_id} /></div>}
     </div>
@@ -355,7 +374,7 @@ export default function Assistant({
             <div key={t.id} data-turn className="space-y-2.5 px-4 pt-4 last:pb-4">
               <p className="ml-auto w-fit max-w-[85%] rounded-md bg-brand px-3.5 py-2.5 break-words whitespace-pre-wrap text-white">{t.question}</p>
               <div className="card min-w-0 p-3.5 break-words">
-                <Reply t={t} retry={() => void ask(t.question, t.id)} />
+                <Reply t={t} retry={() => void ask(t.question, t.id)} ask={(q) => void ask(q)} />
               </div>
             </div>
           ))

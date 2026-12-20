@@ -307,17 +307,17 @@ export interface Settings {
 export interface AiOverview {
   tong: {
     so_cau: number; ok: number; loi: number; chan: number; hoi_lai: number; tre_giua: number | null; tre_95: number | null;
-    tokens: number; dung: number; sai: number; so_nguoi: number;
+    tokens: number; chi_phi: number; tu_bo_nho: number; chua_co_gia: number; dung: number; sai: number; so_nguoi: number;
   };
   theo_ngay: { moc: string; so_cau: number; loi: number }[];
   theo_vai_tro: { ten: Role; so_cau: number }[];
-  theo_model: { ten: string; so_cau: number; ok: number; tre_giua: number | null; tokens: number }[];
+  theo_model: { ten: string; so_cau: number; ok: number; tre_giua: number | null; tokens: number; chi_phi: number | null }[];
 }
 export interface AiLog {
   id: string;
   question: string;
   sql: string | null;
-  status: "ok" | "needs_clarification" | "blocked" | "error";
+  status: "ok" | "needs_clarification" | "needs_approval" | "blocked" | "error";
   blocked_reason: string | null;
   attempts: number | null;
   latency_ms: number | null;
@@ -340,7 +340,7 @@ export interface SemanticLayer {
 
 export interface Answer {
   query_id: string | null;
-  status: "ok" | "needs_clarification" | "blocked" | "error";
+  status: "ok" | "needs_clarification" | "needs_approval" | "blocked" | "error";
   clarification: string | null;
   sql: string | null;
   explanation: string | null;
@@ -348,6 +348,9 @@ export interface Answer {
   rows: unknown[][];
   chart: { type: string; x: string; y: string } | null;
   warnings: string[];
+  insight?: string | null;
+  anomalies?: { text: string }[];
+  suggestions?: string[];
 }
 export const askAssistant = (question: string, conversation_id?: string) => api.post<Answer>("/ask", { question, conversation_id });
 export const sendAnswerFeedback = (query_id: string, rating: 1 | -1, comment?: string) =>

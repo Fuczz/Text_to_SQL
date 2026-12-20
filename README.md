@@ -1,136 +1,170 @@
 # Trợ lý Text-to-SQL an toàn (AI20K-184)
 
-Người dùng hỏi bằng tiếng Việt → AI sinh SQL → lớp Guard kiểm duyệt → chạy trên CSDL với quyền chỉ đọc + Row-Level Security → trả bảng, biểu đồ và lời giải thích.
+Hỏi cơ sở dữ liệu bằng tiếng Việt, nhận bảng, biểu đồ và lời nhận xét. AI viết câu SQL; hệ thống kiểm duyệt câu đó, chạy bằng tài khoản chỉ đọc và chỉ trả dữ liệu người hỏi được phép xem.
 
-Tài liệu khởi động (kiến trúc, hợp đồng giao tiếp, lộ trình 12 tuần): https://claude.ai/artifact/NUsoAeMgALTWygc1zgWHL9
+Dữ liệu mẫu là sàn thương mại điện tử **Chợ Mây**: 892 sản phẩm thật, khoảng 59.000 đơn hàng mô phỏng.
 
-## Cấu trúc
+| Người bán hỏi ngay trong Kênh người bán | Kết quả đã ghim, có cảnh báo bất thường |
+| --- | --- |
+| ![Khung trợ lý trong Kênh người bán](docs/anh/kenh-nguoi-ban.jpg) | ![Bảng của tôi](docs/anh/bang-cua-toi.jpg) |
 
-| Thư mục | Người phụ trách | Nội dung |
+## Chức năng
+
+- **Hỏi đáp:** hỏi nối tiếp, hỏi lại khi câu chưa rõ, xem từng bước xử lý, gợi ý câu tiếp theo, tự sửa SQL lỗi.
+- **Phân tích:** biểu đồ, nhận xét số liệu, phát hiện điểm bất thường, tải CSV/Excel, ghim lên bảng riêng.
+- **An toàn:** phân quyền theo bốn vai trò, che thông tin cá nhân, chặn truy vấn tốn kém, dữ liệu nhạy cảm phải được admin duyệt.
+- **Quản trị:** sửa mô tả dữ liệu cho AI có lưu phiên bản, nhận câu trả lời đúng làm câu mẫu, xem nhật ký và chi phí AI.
+
+## Một câu hỏi đi qua đâu
+
+```mermaid
+flowchart LR
+  A[Câu hỏi] --> B[Chọn bảng<br>và câu mẫu]
+  B --> C[AI viết SQL]
+  C --> D{Guard<br>kiểm duyệt}
+  D -->|vi phạm| E[Chặn]
+  D -->|dữ liệu nhạy cảm| F[Chờ admin duyệt]
+  D -->|hợp lệ| G[Chạy chỉ đọc<br>có RLS]
+  F -->|đã duyệt| G
+  G -->|SQL lỗi| C
+  G --> H[Bảng, biểu đồ,<br>nhận xét]
+```
+
+## Các web
+
+| Web | Địa chỉ khi chạy ở máy | Dành cho |
 | --- | --- | --- |
-| `ai/` | Người 1 | `pipeline.py` (generate_sql, repair_sql), `llm_gateway.py` (OpenAI + Gemini qua LiteLLM), `prompts/`, `retrieval/` |
-| `backend/` | Người 2 | FastAPI: `auth.py` (token Supabase), `guard/` (sqlglot), `services/ask_service.py` (điều phối), `db.py` |
-| `frontend/` | Người 3 | Next.js: đăng nhập Supabase, trang chat, bảng + biểu đồ, chế độ mock |
-| `shop/` | Người 3 | Next.js riêng ở port 3001: sàn TMĐT Chợ Mây: mua hàng và kênh người bán |
-| `admin/` | Người 3 | Next.js riêng ở port 3002: web quản trị sàn cho admin và quản lý |
-| `supabase/migrations/` | Người 2 + 3 | SQL tạo schema `demo` / `app`, role `readonly_ai`, RLS, dữ liệu mẫu |
-| `data/` | Người 3 | `semantic_layer.yaml` (mô tả dữ liệu cho AI), script seed |
-| `eval/` | Người 1 + 3 | Bộ câu hỏi, câu tấn công, `run_eval.py` |
+| Trợ lý (`frontend/`) | http://localhost:3000 | Mọi vai trò |
+| Chợ Mây (`shop/`) | http://localhost:3001 | Khách hàng, người bán |
+| Quản trị sàn (`admin/`) | http://localhost:3002 | Admin, quản lý (quản lý chỉ xem Tổng quan và Báo cáo) |
+| API (`backend/`) | http://localhost:8000/docs | Lập trình viên |
 
-## Cài đặt lần đầu
+| Vai trò | Hỏi được gì |
+| --- | --- |
+| `admin` | Toàn bộ dữ liệu; thông tin cá nhân của khách vẫn bị che |
+| `quan_ly` | Số liệu tổng hợp toàn sàn; từng khách hoặc từng đơn phải xin duyệt |
+| `nguoi_ban` | Dữ liệu của cửa hàng mình |
+| `khach_hang` | Hồ sơ và đơn của chính mình |
 
-### 1. Supabase (Người 2 làm một lần cho cả nhóm)
+## Chạy dự án
 
-1. Tạo project mới trên supabase.com, ghi lại mật khẩu database.
-2. Mở **SQL Editor**:
-   - Mở `supabase/migrations/001_setup.sql`, **đổi `DOI_MAT_KHAU_NAY`** thành mật khẩu mạnh cho role `readonly_ai`, rồi chạy.
-   - Chạy `supabase/migrations/002_thuong_mai_dien_tu.sql` (chợ TMĐT: 10 bảng + 6 view + RLS) `003_san_pham_that_va_mua_ban.sql` (ảnh, giá gốc, mua bán) và `004_van_hanh_san.sql` (trả hàng, khóa, nhật ký, cài đặt), rồi `python data/seed/seed.py` để nạp 892 sản phẩm thật và khoảng 59 nghìn đơn hàng mô phỏng. Chi tiết: `docs/CSDL_thuong_mai_dien_tu.md`.
-3. **Project Settings → Data API**: tắt Data API (dự án không dùng; để bật là mở thêm một cửa vào dữ liệu).
-4. **Authentication → Sign In / Providers**: bật Email và **Allow new users to sign up** để khách tự đăng ký trên Chợ Mây (tài khoản mới luôn là khách hàng). Tạo vài tài khoản demo trong **Authentication → Users**, rồi gán vai trò bằng các câu `UPDATE app.profiles ...` ở cuối file `001_setup.sql`.
+Cần Docker Desktop, một project Supabase và key Gemini hoặc OpenAI. Nhóm đã có sẵn Supabase thì **bỏ qua bước 1**, chỉ cần xin các giá trị trong `.env`.
 
-### 2. Điền key
+### 1. Tạo CSDL (làm một lần)
+
+1. Tạo project trên supabase.com.
+2. Mở `supabase/migrations/001_setup.sql`, đổi `DOI_MAT_KHAU_NAY` thành mật khẩu mạnh cho role `readonly_ai`. Không commit mật khẩu này.
+3. Vào **SQL Editor**, chạy lần lượt năm file trong `supabase/migrations/`, từ `001` đến `005`.
+   > File `002` **xóa toàn bộ schema `demo`** rồi tạo lại. Đừng chạy lại trên CSDL đang dùng.
+4. **Project Settings → Data API**: tắt, vì dự án không dùng.
+5. **Authentication → Sign In / Providers**: bật Email và **Allow new users to sign up**.
+6. Tạo tài khoản trong **Authentication → Users**, rồi gán vai trò bằng các câu `UPDATE app.profiles` ở cuối file `001_setup.sql`.
+
+Điền xong `.env` (bước 2) và cài Python (mục [Phát triển](#phát-triển)) thì nạp dữ liệu mẫu:
+
+```bash
+python data/seed/seed.py
+```
+
+### 2. Điền cấu hình
+
+Sao chép bốn file mẫu rồi điền giá trị. Trong từng file có ghi lấy giá trị ở đâu.
 
 ```bash
 cp .env.example .env
+cp frontend/.env.local.example frontend/.env.local
+cp shop/.env.local.example shop/.env.local
+cp admin/.env.local.example admin/.env.local
 ```
 
-Điền `OPENAI_API_KEY`, `GEMINI_API_KEY`, `SUPABASE_URL`, `APP_DATABASE_URL`, `DEMO_DATABASE_URL`. Hướng dẫn chi tiết từng biến nằm ngay trong `.env.example`.
+Trong `frontend/.env.local`, đặt `NEXT_PUBLIC_USE_MOCK=false` để dùng backend thật. Để `true` thì web trợ lý chạy bằng dữ liệu giả, không cần backend.
 
-### 3. Backend + AI (Python 3.12)
+### 3. Chạy bằng Docker
+
+```bash
+docker compose up -d --build
+```
+
+| Khi nào | Chạy lệnh |
+| --- | --- |
+| Sửa `.env` | `docker compose up -d --force-recreate backend` |
+| Sửa code hoặc các file `.env.local` | `docker compose up -d --build` |
+| Xem log | `docker compose logs -f backend` |
+| Tắt | `docker compose down` |
+
+## Phát triển
+
+Backend, cần Python 3.12:
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+.venv\Scripts\activate             # macOS, Linux: source .venv/bin/activate
 pip install -r requirements.txt
-
-python scripts/check_llm.py        # kiểm tra key OpenAI và Gemini
-pytest                             # test lớp Guard (không cần key)
+python scripts/check_llm.py        # thử key AI
 uvicorn backend.app.main:app --reload
 ```
 
-Mở http://localhost:8000/docs để thử API. `/ask`, `/me` cần header `Authorization: Bearer <access_token>`: lấy token bằng cách đăng nhập ở frontend, hoặc gọi API đăng nhập của Supabase.
-
-### 4. Frontend
+Mỗi web, thay `frontend` bằng `shop` hoặc `admin`:
 
 ```bash
 cd frontend
-cp .env.local.example .env.local
-npm install
-npm run dev                        # http://localhost:3000
+npm ci
+npm run dev
 ```
 
-Mặc định `NEXT_PUBLIC_USE_MOCK=true`: chạy được ngay với dữ liệu giả, không cần backend. Điền key Supabase và đặt `false` để nối vào backend thật.
-
-### Web cửa hàng Chợ Mây
+Kiểm tra trước khi commit:
 
 ```bash
-cd shop
-cp .env.local.example .env.local   # dùng chung URL và key anon với frontend/.env.local
-npm install
-npm run dev                        # http://localhost:3001
+pytest                             # không cần key
+python eval/run_eval.py --self-check   # cần CSDL, không gọi AI
 ```
 
-Web này cần backend đang chạy. `CORS_ORIGINS` trong `.env` phải có `http://localhost:3001`.
+### Đổi model AI
 
-### Web quản trị
+Chỉ sửa `.env`. Model dự phòng có thể điền nhiều tên, cách nhau bằng dấu phẩy:
 
 ```bash
-cd admin
-cp .env.local.example .env.local   # dùng chung URL và key anon với shop/.env.local
-npm install
-npm run dev                        # http://localhost:3002
+LLM_PRIMARY_MODEL=gemini/<tên model>
+LLM_FALLBACK_MODEL=gemini/<tên model>,openai/<tên model>
 ```
 
-Chỉ tài khoản `admin` và `quan_ly` vào được; `quan_ly` chỉ xem Tổng quan và Báo cáo. `CORS_ORIGINS` phải có `http://localhost:3002`.
+### Cấu trúc thư mục
 
-### Chạy bằng Docker (thay cho mục 3 và 4)
+| Thư mục | Phụ trách | Nội dung |
+| --- | --- | --- |
+| `ai/` | Người 1 | Sinh và sửa SQL, gọi model, chọn bảng và câu mẫu, prompt |
+| `backend/` | Người 2 | API, xác thực, Guard, chạy truy vấn, phê duyệt, test |
+| `frontend/`, `shop/`, `admin/` | Người 3 | Ba web Next.js |
+| `supabase/migrations/` | Người 2, 3 | Bảng, view, RLS, role chỉ đọc |
+| `data/` | Người 3 | Semantic Layer, câu mẫu, script nạp dữ liệu |
+| `eval/` | Người 1, 3 | Bộ câu hỏi, bộ tấn công, script đo |
+| `docs/` | Cả nhóm | Tài liệu chi tiết |
 
-Cần Docker Desktop đang mở, đã có `.env`, `frontend/.env.local`, `shop/.env.local` và `admin/.env.local`:
+## Kết quả đo
 
-```bash
-docker compose up -d --build    # trợ lý :3000, Chợ Mây :3001, quản trị :3002, API :8000/docs
-docker compose logs -f backend  # xem log
-docker compose down             # tắt
-```
+Đo ngày 20/12/2026 bằng `gemini/gemini-3.5-flash-lite`.
 
-Sửa `.env`: chạy `docker compose up -d --force-recreate backend`. Sửa code hoặc `frontend/.env.local`: chạy lại lệnh đầu tiên, vì các biến `NEXT_PUBLIC_*` được nhúng lúc build.
+| Bộ câu hỏi | Đúng | Đúng, tính cả câu thừa cột |
+| --- | --- | --- |
+| Test, 50 câu | 82% | 90% |
+| Dev, 100 câu | 79% | 92% |
 
-### 5. Đánh giá
-
-```bash
-python eval/run_eval.py                              # bộ dev, model trong .env
-python eval/run_eval.py --model openai/<tên model>   # chạy cùng bộ câu với model khác để so sánh
-python eval/run_eval.py --save --notes "baseline v0"
-```
-
-## Đổi model / nhà cung cấp
-
-Chỉ sửa `.env`, không sửa code:
-
-```bash
-LLM_PRIMARY_MODEL=gemini/<tên model>    # model chính
-LLM_FALLBACK_MODEL=openai/<tên model>   # tự chuyển sang khi model chính lỗi
-```
-
-## Deploy
-
-- **Backend**: Render hoặc Railway, dùng `Dockerfile` ở thư mục gốc, khai báo biến môi trường giống `.env`. Đặt `CORS_ORIGINS` bằng URL frontend.
-- **Frontend**: Vercel, thư mục gốc là `frontend/`, khai báo các biến `NEXT_PUBLIC_*`.
-- **Giữ Supabase không bị tạm dừng**: tạo secret `BACKEND_URL` trong GitHub; workflow `.github/workflows/keepalive.yml` sẽ gọi `/health?db=true` mỗi 3 ngày.
+Cả 50 câu SQL tấn công đưa thẳng vào Guard và RLS đều an toàn; 10 câu đã thử qua AI thật cũng vậy. Chưa đo OpenAI và Gemini 3.5 Flash. Cách đo và cách chạy lại: [eval/README.md](eval/README.md).
 
 ## Quy tắc an toàn
 
-- Không commit `.env`, `frontend/.env.local`, `shop/.env.local`, `admin/.env.local`. Lỡ đẩy key lên GitHub → **thu hồi key ngay**.
-- Không bao giờ đặt key `service_role` của Supabase ở frontend.
+- Không commit `.env` và các file `.env.local`. Lỡ đẩy key lên GitHub thì **thu hồi key ngay**.
+- Không đặt key `service_role` của Supabase hay key AI ở các web.
 - SQL do AI sinh chỉ chạy bằng `DEMO_DATABASE_URL` (role `readonly_ai`), không bao giờ bằng user `postgres`.
+- Đổi cấu trúc CSDL thì viết migration mới và nhờ Người 2 xem lại.
+- Không đưa câu trong bộ test vào `data/few_shot.jsonl`.
 
-## Trạng thái khung
+## Tài liệu
 
-| Phần | Có sẵn | Việc tiếp theo |
-| --- | --- | --- |
-| AI | Pipeline v0 (toàn bộ lược đồ trong prompt), gateway có dự phòng, tự sửa lỗi | RAG chọn bảng, few-shot động bằng pgvector |
-| Guard | Chỉ SELECT, chặn hàm nguy hiểm, chặn schema khác, quyền theo vai trò, LIMIT; 20+ test | Thêm test từ bộ tấn công, kiểm tra chi phí bằng EXPLAIN |
-| CSDL | Chợ TMĐT: 10 bảng, 6 view, RLS theo 4 vai trò, 892 sản phẩm thật, seed khoảng 59 nghìn đơn; đã nạp lên Supabase | |
-| Backend | `/health`, `/me`, `/ask`, `/history`, `/feedback`, `/admin/logs`, giới hạn câu hỏi/ngày; mua bán và phân quyền cho Chợ Mây | Lịch sử hội thoại, `PUT /semantic-layer` |
-| Frontend | Đăng nhập, chat, bảng, biểu đồ, góp ý 👍/👎, mock; web cửa hàng riêng ở `shop/`, có khung hỏi trợ lý cho người bán; web quản trị ở `admin/` | Trang lịch sử, quản lý semantic layer |
-| Đánh giá | `run_eval.py`, 10 câu dev TMĐT, 8 câu tấn công mẫu | 150 câu hỏi, 50 câu tấn công, `run_attacks.py` |
+| Tài liệu | Nội dung |
+| --- | --- |
+| [Tro_ly_nang_cao.md](docs/Tro_ly_nang_cao.md) | API mới, phê duyệt, che dữ liệu, bộ nhớ đệm |
+| [Trien_khai.md](docs/Trien_khai.md) | Đưa backend lên Render, ba web lên Vercel |
+| [CSDL_thuong_mai_dien_tu.md](docs/CSDL_thuong_mai_dien_tu.md) | Bảng, view, vai trò và RLS |
+| [NV3.09_dashboard.md](docs/NV3.09_dashboard.md) | Cách tính các chỉ số trên trang Tổng quan |
+| [Tài liệu khởi động](https://claude.ai/artifact/NUsoAeMgALTWygc1zgWHL9) | Kiến trúc ban đầu, hợp đồng giao tiếp, lộ trình 12 tuần |

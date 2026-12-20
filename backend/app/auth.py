@@ -13,7 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 from sqlalchemy import text
 
-from ai.semantic import allowed_tables_for_role
+from ai.semantic import allowed_tables_for_role, approval_tables_for_role
 from ai.types import UserContext
 from backend.app.config import settings
 from backend.app.db import app_engine, quick
@@ -97,6 +97,7 @@ def get_current_user(
         allowed_tables=allowed_tables_for_role(profile["role"]),
         cua_hang_id=profile["cua_hang_id"],
         ma_kh=profile["ma_kh"],
+        approval_tables=approval_tables_for_role(profile["role"]),
     )
 
 

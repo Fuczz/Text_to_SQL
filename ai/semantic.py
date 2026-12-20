@@ -16,16 +16,48 @@ def _path() -> Path:
     return p if p.is_absolute() else REPO_ROOT / p
 
 
+_overlay: dict = {}
+_version = 0
+
+
+def _apply(layer: dict, overlay: dict) -> dict:
+    """Chồng phần admin đã sửa lên file YAML. Chỉ nhận mô tả, từ khóa, chỉ số và từ đồng nghĩa: cấu trúc bảng, quyền theo
+    vai trò và cờ dữ liệu cá nhân luôn lấy từ file, để không ai nới quyền được qua giao diện."""
+    for name, change in (overlay.get("tables") or {}).items():
+        table = (layer.get("tables") or {}).get(name)
+        if not table:
+            continue            # bảng đã bị bỏ khỏi file
+        for key in ("description", "tu_khoa"):
+            if change.get(key):
+                table[key] = change[key]
+        for column, description in (change.get("columns") or {}).items():
+            if column in (table.get("columns") or {}):
+                table["columns"][column] = {**(table["columns"][column] or {}), "description": description}
+    for key in ("metrics", "synonyms"):
+        if overlay.get(key) is not None:
+            layer[key] = overlay[key]
+    return layer
+
+
 @lru_cache(maxsize=1)
 def load_semantic_layer() -> dict:
     with open(_path(), encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+        return _apply(yaml.safe_load(f) or {}, _overlay)
 
 
-def reload_semantic_layer() -> dict:
-    """Gọi sau khi admin sửa file semantic layer."""
+def set_overlay(overlay: dict, version: int) -> None:
+    """Backend gọi lúc khởi động và sau mỗi lần admin lưu."""
+    global _overlay, _version
+    _overlay, _version = overlay or {}, version
     load_semantic_layer.cache_clear()
-    return load_semantic_layer()
+
+
+def version() -> int:
+    return _version
+
+
+def overlay() -> dict:
+    return _overlay
 
 
 def all_table_names() -> set[str]:
@@ -43,8 +75,21 @@ def allowed_tables_for_role(role: str) -> Optional[list[str]]:
     return [str(t) for t in tables]
 
 
-def render_schema(allowed: Optional[list[str]]) -> str:
-    """Mô tả các bảng mà người dùng được hỏi, kèm chỉ số và từ đồng nghĩa."""
+def approval_tables_for_role(role: str) -> list[str]:
+    """Bảng nhạy cảm mà vai trò này phải xin duyệt mới được truy vấn."""
+    return [str(t) for t in ((load_semantic_layer().get("roles") or {}).get(role) or {}).get("can_duyet") or []]
+
+
+def pii_columns(table: str) -> set[str]:
+    columns = ((load_semantic_layer().get("tables") or {}).get(table) or {}).get("columns") or {}
+    return {name for name, spec in columns.items() if (spec or {}).get("pii")}
+
+
+def render_schema(allowed: Optional[list[str]], others: Optional[list[str]] = None, need_approval: Optional[list[str]] = None) -> str:
+    """Mô tả các bảng mà người dùng được hỏi, kèm chỉ số và từ đồng nghĩa.
+
+    others: bảng cũng được phép dùng nhưng ít liên quan, chỉ ghi tên cột để AI còn dùng được khi cần.
+    """
     sl = load_semantic_layer()
     allowed_set = None if allowed is None else {t.lower() for t in allowed}
     lines: list[str] = []
@@ -62,6 +107,16 @@ def render_schema(allowed: Optional[list[str]]) -> str:
             desc = spec.get("description", "")
             head = f"  - {col} ({', '.join(extra)})" if extra else f"  - {col}"
             lines.append(f"{head}: {desc}" if desc else head)
+        lines.append("")
+
+    if others:
+        lines.append("CÁC BẢNG KHÁC CŨNG ĐƯỢC DÙNG (chỉ ghi tên cột):")
+        lines += [f"  - demo.{n}({', '.join((sl['tables'][n] or {}).get('columns') or {})})" for n in others]
+        lines.append("")
+
+    if need_approval:
+        lines.append("BẢNG NHẠY CẢM, PHẢI CHỜ ADMIN DUYỆT (chỉ dùng khi các bảng ở trên thật sự không trả lời được):")
+        lines += [f"  - demo.{n}({', '.join((sl['tables'][n] or {}).get('columns') or {})})" for n in need_approval]
         lines.append("")
 
     metrics = sl.get("metrics") or {}
