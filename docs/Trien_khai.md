@@ -4,7 +4,7 @@ Backend đặt trên Render, ba web đặt trên Vercel, CSDL vẫn là Supabase
 
 ## 1. Chuẩn bị CSDL
 
-1. Mở Supabase → SQL Editor, chạy `supabase/migrations/005_tro_ly_nang_cao.sql` (Người 2 xem lại trước). Chạy lại nhiều lần không sao.
+1. Mở Supabase → SQL Editor, chạy `005_tro_ly_nang_cao.sql` rồi `006_bao_cao_email.sql` trong `supabase/migrations/` (Người 2 xem lại trước). Chạy lại nhiều lần không sao.
 2. Chưa chạy 005 thì **đừng** đưa backend mới lên: trợ lý vẫn trả lời được nhưng không ghi được nhật ký, nên góp ý, xuất file, ghim và xin duyệt đều hỏng, và giới hạn số câu hỏi mỗi ngày không còn tác dụng.
 
 ## 2. Backend trên Render

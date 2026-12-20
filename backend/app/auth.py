@@ -91,6 +91,10 @@ def get_current_user(
     if profile["bi_khoa"]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Tài khoản đã bị khóa. Lý do: {profile['ly_do_khoa'] or 'không ghi'}")
 
+    return _context(user_id, profile)
+
+
+def _context(user_id: str, profile: dict[str, Any]) -> UserContext:
     return UserContext(
         user_id=user_id,
         role=profile["role"],
@@ -99,6 +103,12 @@ def get_current_user(
         ma_kh=profile["ma_kh"],
         approval_tables=approval_tables_for_role(profile["role"]),
     )
+
+
+def load_user(user_id: str) -> Optional[UserContext]:
+    """Quyền hiện tại của một người khi không có lượt gọi web (gửi báo cáo định kỳ). None = không có hoặc đã bị khóa."""
+    profile = _profile(user_id, reading=False)
+    return None if profile is None or profile["bi_khoa"] else _context(user_id, profile)
 
 
 def require_admin(user: UserContext = Depends(get_current_user)) -> UserContext:

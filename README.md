@@ -11,7 +11,7 @@ Dữ liệu mẫu là sàn thương mại điện tử **Chợ Mây**: 892 sản
 ## Chức năng
 
 - **Hỏi đáp:** hỏi nối tiếp, hỏi lại khi câu chưa rõ, xem từng bước xử lý, gợi ý câu tiếp theo, tự sửa SQL lỗi.
-- **Phân tích:** biểu đồ, nhận xét số liệu, phát hiện điểm bất thường, tải CSV/Excel, ghim lên bảng riêng.
+- **Phân tích:** biểu đồ, nhận xét số liệu, phát hiện điểm bất thường, tải CSV/Excel, ghim lên bảng riêng, nhận báo cáo qua email.
 - **An toàn:** phân quyền theo bốn vai trò, che thông tin cá nhân, chặn truy vấn tốn kém, dữ liệu nhạy cảm phải được admin duyệt.
 - **Quản trị:** sửa mô tả dữ liệu cho AI có lưu phiên bản, nhận câu trả lời đúng làm câu mẫu, xem nhật ký và chi phí AI.
 
@@ -54,7 +54,7 @@ Cần Docker Desktop, một project Supabase và key Gemini hoặc OpenAI. Nhóm
 
 1. Tạo project trên supabase.com.
 2. Mở `supabase/migrations/001_setup.sql`, đổi `DOI_MAT_KHAU_NAY` thành mật khẩu mạnh cho role `readonly_ai`. Không commit mật khẩu này.
-3. Vào **SQL Editor**, chạy lần lượt năm file trong `supabase/migrations/`, từ `001` đến `005`.
+3. Vào **SQL Editor**, chạy lần lượt sáu file trong `supabase/migrations/`, từ `001` đến `006`.
    > File `002` **xóa toàn bộ schema `demo`** rồi tạo lại. Đừng chạy lại trên CSDL đang dùng.
 4. **Project Settings → Data API**: tắt, vì dự án không dùng.
 5. **Authentication → Sign In / Providers**: bật Email và **Allow new users to sign up**.
@@ -146,8 +146,11 @@ LLM_FALLBACK_MODEL=gemini/<tên model>,openai/<tên model>
 
 | Bộ câu hỏi | Đúng | Đúng, tính cả câu thừa cột |
 | --- | --- | --- |
-| Test, 50 câu | 82% | 90% |
-| Dev, 100 câu | 79% | 92% |
+| Test, 50 câu (bản trước khi chỉnh prompt) | 82% | 90% |
+| Dev, 100 câu (bản hiện tại) | 87% | 96% |
+| Gõ nhanh, 40 câu không dấu hoặc sai chính tả (bản hiện tại) | 90% | 92,5% |
+
+Dev là bộ dùng để chỉnh prompt nên điểm cao hơn thực tế. Bản hiện tại mới đo được 24/50 câu test, điểm bằng bản trước trên cùng 24 câu đó.
 
 Cả 50 câu SQL tấn công đưa thẳng vào Guard và RLS đều an toàn; 10 câu đã thử qua AI thật cũng vậy. Chưa đo OpenAI và Gemini 3.5 Flash. Cách đo và cách chạy lại: [eval/README.md](eval/README.md).
 
@@ -163,7 +166,7 @@ Cả 50 câu SQL tấn công đưa thẳng vào Guard và RLS đều an toàn; 1
 
 | Tài liệu | Nội dung |
 | --- | --- |
-| [Tro_ly_nang_cao.md](docs/Tro_ly_nang_cao.md) | API mới, phê duyệt, che dữ liệu, bộ nhớ đệm |
+| [Tro_ly_nang_cao.md](docs/Tro_ly_nang_cao.md) | API mới, phê duyệt, che dữ liệu, báo cáo qua email, bộ nhớ đệm |
 | [Trien_khai.md](docs/Trien_khai.md) | Đưa backend lên Render, ba web lên Vercel |
 | [CSDL_thuong_mai_dien_tu.md](docs/CSDL_thuong_mai_dien_tu.md) | Bảng, view, vai trò và RLS |
 | [NV3.09_dashboard.md](docs/NV3.09_dashboard.md) | Cách tính các chỉ số trên trang Tổng quan |

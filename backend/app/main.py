@@ -22,6 +22,7 @@ from backend.app.api.routes import router
 from backend.app.api.seller import router as seller_router
 from backend.app.api.shop import router as shop_router, warm_up
 from backend.app.config import settings
+from backend.app.services import reports
 from backend.app.services.knowledge import load_at_start
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -31,7 +32,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def lifespan(_: FastAPI):
     load_at_start()      # trước khi nhận câu hỏi đầu tiên
     threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
+    stop = threading.Event()
+    reports.start(stop)
     yield
+    stop.set()
 
 
 app = FastAPI(title="Trợ lý Text-to-SQL an toàn", version="0.1.0", lifespan=lifespan)

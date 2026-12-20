@@ -143,6 +143,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
   }
   if (path === "admin/logs") return role === "admin" ? NextResponse.json(items(200, 14)) : adminOnly();
   if (path === "favorites") return NextResponse.json({ saved: [], frequent: [{ question: QUESTIONS[0][0], times: 3 }] });
+  if (path === "reports") return NextResponse.json({ weekly_day: null, alerts: false, hour: 7, last_error: null, email: null, ready: false });
+  if (path === "reports/preview") return NextResponse.json({ subject: "Báo cáo tuần", html: "<p>Dữ liệu giả</p>" });
   if (path === "pins" || path === "approvals") return NextResponse.json([]);
   if (path === "admin/examples") return role === "admin" ? NextResponse.json({ waiting: [], learned: [] }) : adminOnly();
   if (path === "semantic-layer/versions") return role === "admin" ? NextResponse.json({ current: 0, versions: [] }) : adminOnly();

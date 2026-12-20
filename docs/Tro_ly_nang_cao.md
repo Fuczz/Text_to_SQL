@@ -1,6 +1,6 @@
 # Các chức năng nâng cao của trợ lý
 
-Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql`.
+Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_email.sql`.
 
 ## Thay đổi API mà cả nhóm cần biết
 
@@ -15,6 +15,7 @@ Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql`.
 | `POST /export` | mọi người | Tải CSV hoặc Excel, tối đa 5.000 dòng |
 | `GET/POST/DELETE /favorites` | mọi người | Câu đã lưu và câu hay hỏi |
 | `GET/POST/DELETE /pins`, `POST /pins/{id}/run`, `PUT /pins/order` | mọi người | Bảng của tôi |
+| `GET/PUT /reports`, `GET /reports/preview`, `POST /reports/test` | mọi người | Báo cáo qua email cho ô đã ghim |
 | `GET/POST /approvals`, `/{id}/decide`, `/{id}/run` | quản lý xin, admin duyệt | Truy vấn dữ liệu nhạy cảm |
 | `PUT /semantic-layer`, `/versions`, `/versions/{id}/restore`, `/suggest` | admin | Sửa, quay lại bản cũ, nhờ AI viết mô tả |
 | `GET/POST/DELETE /admin/examples` | admin | Nhận câu trả lời đúng làm câu mẫu |
@@ -30,6 +31,16 @@ Mọi câu SQL, dù do AI viết, sửa tay, đã ghim, xuất file hay đã đ�
 ## Nhận xét và bất thường
 
 Tính bằng công thức trong `backend/app/services/insight.py`, không gọi AI, nên con số luôn khớp bảng và dữ liệu không bị gửi ra ngoài. Điểm bất thường là điểm lệch hẳn trung vị của cả cột (z hiệu chỉnh trên 3,5 và lệch ít nhất 25%, cần từ 6 điểm). Tháng này và hôm nay không đem so sánh vì chưa hết kỳ.
+
+## Báo cáo qua email
+
+Mỗi người tự bật ở cuối trang **Bảng của tôi**: báo cáo hằng tuần, và cảnh báo khi một ô đã ghim có điểm bất thường mới (kiểm tra mỗi ngày một lần, điểm đã báo thì không báo lại).
+
+- Chỉ gửi tới email của chính tài khoản, không nhập được địa chỉ khác.
+- Câu truy vấn chạy lại theo quyền hiện tại. Dữ liệu phải xin duyệt **không bao giờ** đưa vào email, kể cả khi đã được duyệt.
+- Gửi lỗi thì một giờ sau thử lại, lý do hiện trên trang.
+- Muốn gửi thật, điền `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `ASSISTANT_URL` trong `.env`. Với Gmail, dùng [mật khẩu ứng dụng](https://myaccount.google.com/apppasswords). Để trống thì vẫn xem trước được.
+- Backend phải đang chạy vào giờ gửi. Gói Render miễn phí ngủ khi không ai dùng, nên email sẽ đi trễ tới lúc có người mở web trong ngày hôm đó; hôm đó không ai mở thì bỏ lỡ.
 
 ## Học từ phản hồi
 

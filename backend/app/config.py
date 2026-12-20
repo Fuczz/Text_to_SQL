@@ -33,6 +33,14 @@ class Settings(BaseSettings):
     answer_cache_seconds: int = 3600    # nhớ câu SQL của câu hỏi giống hệt, khỏi gọi lại AI
     result_cache_seconds: int = 60      # nhớ kết quả của câu SQL giống hệt
 
+    # Báo cáo qua email; để trống smtp_host hoặc smtp_from = không gửi
+    smtp_host: str = ""
+    smtp_port: int = 587                # 587 = STARTTLS, 465 = SSL
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    assistant_url: str = "http://localhost:3000"    # link trong email
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

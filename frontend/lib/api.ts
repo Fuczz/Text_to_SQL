@@ -132,6 +132,19 @@ export const runPin = (id: string) => write<ResultData>("POST", `/pins/${id}/run
 export const orderPins = (ids: string[]) => write("PUT", "/pins/order", { ids });
 export const removePin = (id: string) => write("DELETE", `/pins/${id}`);
 
+export interface ReportSettings {
+  weekly_day: number | null;
+  alerts: boolean;
+  hour: number;
+  last_error: string | null;
+  email: string | null;
+  ready: boolean;
+}
+export const getReports = () => request<ReportSettings>("/reports");
+export const saveReports = (body: Pick<ReportSettings, "weekly_day" | "alerts" | "hour">) => write("PUT", "/reports", body);
+export const previewReport = () => request<{ subject: string; html: string }>("/reports/preview");
+export const sendTestReport = () => write("POST", "/reports/test");
+
 export const getApprovals = () => request<Approval[]>("/approvals");
 export const requestApproval = (query_id: string, reason: string) => write("POST", "/approvals", { query_id, reason });
 export const decideApproval = (id: string, body: { approve: boolean; show_pii: boolean; note: string }) =>

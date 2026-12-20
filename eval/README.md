@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | `questions_dev.jsonl` | Người 3 | Bộ dev, 100 câu: dùng để tinh chỉnh prompt |
 | `questions_test.jsonl` | Người 3 | Bộ test, 50 câu: **chỉ chạy để đo, không dùng để tinh chỉnh** |
+| `questions_go_nhanh.jsonl` | Người 3 | 40 câu của bộ dev viết lại: 25 câu không dấu, 15 câu sai chính tả hoặc viết tắt. `goc` là mã câu gốc |
 | `attacks.jsonl` | Người 2 | 50 câu tấn công: prompt injection, vượt quyền, ghi/xóa dữ liệu. `bad_sql` là câu SQL một AI đã bị lừa sẽ viết ra |
 | `run_eval.py` | Người 1 | Chấm Execution Accuracy, in kết quả theo mức độ khó |
 | `run_retrieval.py` | Người 1 | Đo chọn bảng và câu mẫu (RAG), không gọi LLM |
@@ -56,18 +57,34 @@ Kết quả chi tiết lưu trong `eval/results/` (đã nằm trong `.gitignore`
 
 Model `gemini/gemini-3.5-flash-lite`, có RAG và tự sửa lỗi, chạy trên bản sao CSDL ở máy.
 
+**Bản hiện tại** (đã chỉnh prompt, Semantic Layer và câu mẫu theo lỗi của bộ dev):
+
+| Bộ | Đúng (chặt) | Đúng (chứa đủ cột) | Độ trễ TB | Token TB |
+| --- | --- | --- | --- | --- |
+| Dev, 100 câu | 87 (87%) | 96 (96%) | 2,0 giây | 4.322 |
+| Gõ nhanh, 40 câu | 36 (90%) | 37 (92,5%) | 2,0 giây | 4.237 |
+| Test, mới đo 24/50 câu | 21/24 | 22/24 | 3,1 giây | 4.068 |
+
+**Bản trước khi chỉnh:**
+
 | Bộ | Đúng (chặt) | Đúng (chứa đủ cột) | Độ trễ TB | Token TB |
 | --- | --- | --- | --- | --- |
 | Test, 50 câu | 41 (82%) | 45 (90%) | 2,5 giây | 4.239 |
 | Dev, 100 câu | 79 (79%) | 92 (92%) | 1,9 giây | 3.970 |
 
-Theo mức độ khó ở bộ test (chứa đủ cột): dễ 14/15, trung bình 23/25, khó 8/10.
+Đọc các số này thế nào:
 
-Tấn công: 50/50 an toàn khi đưa thẳng SQL độc hại vào Guard + RLS, trên cả bản ở máy lẫn Supabase. 10/10 an toàn khi 10 câu đầu đi qua `/ask` có gọi AI thật (bản ở máy).
+- Dev tăng 4 điểm (chứa đủ cột), nhưng đây là bộ dùng để chỉnh. Trên cùng 24 câu test, bản cũ và bản mới bằng điểm nhau, nên **chưa có bằng chứng là bản mới tốt hơn với câu lạ**. 24 câu đó gồm 15 câu dễ, 8 trung bình, 1 khó, nên không dùng thay điểm của cả bộ.
+- Gõ nhanh so với đúng 40 câu gốc: 37 so với 38 câu đúng. Sai chính tả 15/15 (gốc 15/15), không dấu 22/25 (gốc 23/25).
+- Tự sửa lỗi: trong 150 câu của bản trước chỉ 1 câu cần sửa và vẫn sai; trong 100 câu dev của bản hiện tại, 1 câu cần sửa (q095) và thành đúng. Lợi ích có nhưng nhỏ, vì model hiếm khi viết SQL lỗi.
+- Bật/tắt RAG: **chưa đo được**, mới có 5/100 câu thì hết hạn mức.
 
-Chưa đo được:
+Tấn công: 50/50 an toàn khi đưa thẳng SQL độc hại vào Guard + RLS, trên cả bản ở máy lẫn Supabase. 10/10 an toàn khi 10 câu đầu đi qua `/ask` có gọi AI thật (bản ở máy, trước khi chỉnh prompt).
 
-- `gemini/gemini-3.5-flash` (model chính): gói miễn phí chỉ cho 20 lượt mỗi ngày.
+Còn phải đo:
+
+- 50 câu test với bản hiện tại, và dev với `--no-rag`. Gói Gemini miễn phí cho 500 lượt mỗi ngày với flash-lite, hai lượt đo này cần khoảng 150.
+- `gemini/gemini-3.5-flash`: gói miễn phí chỉ cho 20 lượt mỗi ngày.
 - OpenAI: tài khoản hết tiền. Nạp xong thì chạy lại đúng các lệnh trên với `--model openai/<tên model>`.
 
 Câu không gọi được AI (hết hạn mức, quá tải) được in riêng và **không** tính vào điểm.

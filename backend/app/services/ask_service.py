@@ -204,7 +204,7 @@ def run_sql(sql: str, question: str, user: UserContext) -> AskResponse:
     return resp
 
 
-def show(sql: str, user: UserContext, chart: Optional[dict] = None) -> dict[str, Any]:
+def show(sql: str, user: UserContext, chart: Optional[dict] = None, use_grant: bool = True) -> dict[str, Any]:
     """Chạy lại một câu đã lưu (kết quả ghim, truy vấn đã duyệt). Lỗi để nơi gọi xử lý."""
-    outcome = runner.run(sql, user)
+    outcome = runner.run(sql, user, use_grant=use_grant)
     return {"sql": outcome.sql, **_read(outcome, chart)}

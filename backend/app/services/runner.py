@@ -46,12 +46,12 @@ def _granted(user: UserContext, sql: str) -> Optional[dict]:
     return dict(row) if row else None
 
 
-def run(sql: str, user: UserContext, max_rows: Optional[int] = None) -> Outcome:
+def run(sql: str, user: UserContext, max_rows: Optional[int] = None, use_grant: bool = True) -> Outcome:
     """Ném Blocked, NeedsApproval hoặc db.QueryError khi không chạy được."""
     limit = max_rows or settings.max_rows
     guard = check_sql(sql, user, limit)
     if guard.needs_approval:
-        grant = _granted(user, guard.display_sql)
+        grant = _granted(user, guard.display_sql) if use_grant else None
         if grant is None:
             raise NeedsApproval(guard.reason, guard.needs_approval, guard.display_sql)
         guard = check_sql(sql, user, limit, approved=grant["tables"], show_pii=grant["show_pii"])

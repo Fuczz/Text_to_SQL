@@ -6,6 +6,7 @@ import json
 import logging
 import queue
 import threading
+import time
 from typing import Any, Iterator, Literal, Optional
 from uuid import UUID
 
@@ -13,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 from typing_extensions import Annotated
 
 from ai import describe, llm_gateway, semantic
@@ -26,7 +27,7 @@ from backend.app.config import settings
 from backend.app.db import QueryError, app_engine, many, quick, run_readonly
 from backend.app.guard import check_sql
 from backend.app.schemas import AskRequest, AskResponse
-from backend.app.services import ask_service, export, knowledge, runner
+from backend.app.services import ask_service, export, knowledge, reports, runner
 
 router = APIRouter(tags=["tro-ly"])
 log = logging.getLogger("backend.assistant")
@@ -226,6 +227,64 @@ def order_pins(body: PinOrder, user: UserContext = Depends(get_current_user)) ->
 def remove_pin(pin_id: UUID, user: UserContext = Depends(get_current_user)) -> dict:
     with quick(app_engine) as conn:
         conn.execute(text("DELETE FROM app.pins WHERE id = :i AND user_id = :u"), {"i": pin_id, "u": user.user_id})
+    return {"status": "ok"}
+
+
+# ---------------------------------------------------------------- báo cáo qua email
+
+class ReportIn(BaseModel):
+    weekly_day: Optional[int] = Field(default=None, ge=1, le=7)
+    alerts: bool = False
+    hour: int = Field(default=7, ge=0, le=23)
+
+
+TEST_SECONDS = 60
+_last_test: dict[str, float] = {}
+
+
+@router.get("/reports")
+def report_settings(user: UserContext = Depends(get_current_user)) -> dict:
+    try:
+        with quick(app_engine) as conn:
+            row = conn.execute(text("SELECT weekly_day, alerts, hour, last_error FROM app.report_settings WHERE user_id = :u"),
+                               {"u": user.user_id}).mappings().first()
+    except ProgrammingError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Chưa chạy migration 006 nên chưa dùng được báo cáo qua email") from exc
+    return {**(row or {"weekly_day": None, "alerts": False, "hour": 7, "last_error": None}),
+            "email": reports.address_of(user.user_id), "ready": reports.configured()}
+
+
+@router.put("/reports")
+def save_report_settings(body: ReportIn, user: UserContext = Depends(get_current_user)) -> dict:
+    with quick(app_engine) as conn:
+        conn.execute(
+            text("INSERT INTO app.report_settings (user_id, weekly_day, alerts, hour) VALUES (:u, :d, :a, :h) ON CONFLICT (user_id) DO UPDATE"
+                 " SET weekly_day = :d, alerts = :a, hour = :h, retry_after = NULL, last_error = NULL, updated_at = now()"),
+            {"u": user.user_id, "d": body.weekly_day, "a": body.alerts, "h": body.hour})
+    return {"status": "ok"}
+
+
+@router.get("/reports/preview")
+def preview_report(user: UserContext = Depends(get_current_user)) -> dict:
+    subject, html, _ = reports.compose(reports.collect(user))
+    return {"subject": subject, "html": html}
+
+
+@router.post("/reports/test")
+def send_test_report(user: UserContext = Depends(get_current_user)) -> dict:
+    """Gửi ngay một bản tới email của chính mình."""
+    if not reports.configured():
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Máy chủ chưa cấu hình gửi email")
+    to = reports.address_of(user.user_id)
+    if to is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Tài khoản chưa có email đã xác nhận")
+    if time.monotonic() - _last_test.get(user.user_id, -TEST_SECONDS) < TEST_SECONDS:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="Vừa gửi rồi. Chờ một phút rồi gửi lại.")
+    _last_test[user.user_id] = time.monotonic()
+    try:
+        reports.send(to, *reports.compose(reports.collect(user)))
+    except reports.MailError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     return {"status": "ok"}
 
 

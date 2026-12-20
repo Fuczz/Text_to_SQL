@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Page, { SMALL_BUTTON } from "@/components/Page";
+import ReportCard from "@/components/ReportCard";
 import ResultView from "@/components/ResultView";
 import { getPins, orderPins, removePin, runPin } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -115,6 +116,7 @@ export default function BoardPage() {
           />
         ))}
       </div>
+      {!!pins?.length && <ReportCard />}
     </Page>
   );
 }
