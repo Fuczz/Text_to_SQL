@@ -25,7 +25,7 @@ export default function Toaster() {
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-6">
       {m && (
-        <p className="toast pointer-events-auto flex items-center gap-4 rounded-lg bg-ink px-4 py-3 text-white shadow-lg">
+        <p className="toast pointer-events-auto flex items-center gap-4 pane relative rounded-full px-5 py-3">
           {m.text}
           {m.link && (
             <Link href={m.link[0]} onClick={() => setM(null)} className="font-semibold whitespace-nowrap underline underline-offset-4">

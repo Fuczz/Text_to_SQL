@@ -36,7 +36,7 @@ function Body({ r }: { r: Report }) {
   const rank = (rows: { ten: string; doanh_thu: number }[]) => rows.map((x) => ({ label: x.ten, value: x.doanh_thu, note: shortVnd(x.doanh_thu) }));
   return (
     <div className="space-y-4">
-      <div className="card grid grid-cols-2 gap-px overflow-hidden bg-line! lg:grid-cols-5 max-lg:[&>*:last-child]:col-span-2">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 max-lg:[&>*:last-child]:col-span-2">
         <Stat label="Doanh thu" value={shortVnd(t.doanh_thu)} now={t.doanh_thu} before={p.doanh_thu} />
         <Stat label="Đơn đặt" value={num(t.so_don)} now={t.so_don} before={p.so_don} />
         <Stat label="Giá trị đơn trung bình" value={shortVnd(t.da_giao ? t.doanh_thu / t.da_giao : 0)} now={t.da_giao ? t.doanh_thu / t.da_giao : 0} before={p.da_giao ? p.doanh_thu / p.da_giao : 0} />
@@ -70,7 +70,7 @@ function Body({ r }: { r: Report }) {
           <h2 className="p-4 pb-2 font-semibold">Cửa hàng</h2>
           <div className="max-h-120 overflow-auto">
             <table className="grid-table">
-              <thead className="sticky top-0 bg-card">
+              <thead className="sticky top-0 z-1 bg-solid">
                 <tr><th>Cửa hàng</th><th className="num">Đơn</th><th className="num">Tỷ lệ hủy</th><th className="num">Doanh thu</th></tr>
               </thead>
               <tbody>
@@ -90,7 +90,7 @@ function Body({ r }: { r: Report }) {
           <h2 className="p-4 pb-2 font-semibold">Sản phẩm bán chạy</h2>
           <div className="max-h-120 overflow-auto">
             <table className="grid-table">
-              <thead className="sticky top-0 bg-card">
+              <thead className="sticky top-0 z-1 bg-solid">
                 <tr><th>Sản phẩm</th><th className="num">Đã bán</th><th className="num">Doanh thu</th></tr>
               </thead>
               <tbody>

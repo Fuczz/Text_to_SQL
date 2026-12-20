@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
+import Lens from "@/components/Lens";
 import { Field, Notice } from "@/components/Ui";
 import { safeNext, useAccount } from "@/lib/account";
 import { SHOP_URL } from "@/lib/api";
@@ -42,9 +43,10 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-rail p-4">
-      <form method="post" onSubmit={submit} className="card w-full max-w-90 space-y-4 p-6">
-        <h1 className="text-lg font-semibold">
+    <main className="grid min-h-dvh place-items-center p-4">
+      <form method="post" onSubmit={submit} className="lens tilt toast relative w-full max-w-96 space-y-4 rounded-[2rem] p-7">
+        <Lens />
+        <h1 className="text-2xl font-semibold">
           Chợ Mây <span className="font-normal text-muted">Quản trị</span>
         </h1>
         <Field label="Email">

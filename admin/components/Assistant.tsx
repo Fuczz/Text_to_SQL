@@ -67,9 +67,9 @@ function Result({ a }: { a: Answer }) {
         </div>
       )}
       {(!bars || columns.length > 2) && (
-        <div tabIndex={0} role="region" aria-label="Bảng kết quả" className="max-h-72 overflow-auto border border-line">
+        <div tabIndex={0} role="region" aria-label="Bảng kết quả" className="max-h-72 overflow-auto rounded-xl border border-line">
           <table className="w-full text-[0.8125rem] [&_td]:border-t [&_td]:border-line [&_td]:px-2.5 [&_td]:py-2 [&_th]:px-2.5 [&_th]:py-2">
-            <thead className="sticky top-0 bg-paper">
+            <thead className="sticky top-0 bg-solid">
               <tr>
                 {columns.map((c) => (
                   <th key={c.name} className={`font-semibold whitespace-nowrap ${c.type === "numeric" ? "text-right" : "text-left"}`}>
@@ -175,7 +175,7 @@ function Reply({ t, retry }: { t: Turn; retry: () => void }) {
       {a.sql && (
         <details className="text-xs text-muted">
           <summary className="w-fit cursor-pointer py-1 hover:text-brand">Xem câu SQL</summary>
-          <pre className="mt-1 max-h-60 overflow-auto rounded-sm bg-ink p-3 leading-5 text-white">{a.sql}</pre>
+          <pre className="mt-1 max-h-60 overflow-auto rounded-xl border border-line bg-black/35 p-3 leading-5 text-ink">{a.sql}</pre>
         </details>
       )}
       {a.query_id && a.status === "ok" && <div className="border-t border-line pt-1 text-xs text-muted"><Rate id={a.query_id} /></div>}
@@ -192,15 +192,49 @@ function Waiting() {
   return <p className="animate-pulse text-muted">{slow ? "Câu này hơi lâu, bạn chờ thêm chút nhé…" : "Đang tìm số liệu…"}</p>;
 }
 
-/** Khung chat nổi ở góc trang, mở bằng nút trên thanh đầu trang. Giữ nguyên cuộc trò chuyện khi đổi mục hoặc đóng khung. */
+/** Ô hỏi nhanh đặt trong trang; gửi xong câu trả lời hiện ở khung chat. */
+export function AskBar({ ask, placeholder, suggestions }: { ask: (q: string) => void; placeholder: string; suggestions: string[] }) {
+  return (
+    <section aria-label="Hỏi trợ lý số liệu" className="card p-4">
+      <h2 className="font-semibold">Hỏi trợ lý số liệu</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const q = String(new FormData(e.currentTarget).get("q")).trim();
+          if (!q) return;
+          e.currentTarget.reset();
+          ask(q);
+        }}
+        className="mt-3 flex gap-2"
+      >
+        <input name="q" maxLength={1000} autoComplete="off" aria-label="Câu hỏi" placeholder={placeholder} className="field min-w-0 text-ellipsis" />
+        <button className="btn btn-brand">Hỏi</button>
+      </form>
+      <ul className="mt-2.5 flex flex-wrap gap-x-5 gap-y-0.5">
+        {suggestions.map((s) => (
+          <li key={s}>
+            <button onClick={() => ask(s)} className="py-1.5 text-left text-muted underline decoration-line underline-offset-4 hover:text-brand">
+              {s}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Bong bóng chat ở góc phải dưới mọi trang. Giữ nguyên cuộc trò chuyện khi đổi mục hoặc đóng khung. */
 export default function Assistant({
   open,
   setOpen,
+  question,
   scope,
   suggestions,
 }: {
   open: boolean;
   setOpen: (v: boolean) => void;
+  /** câu hỏi gửi từ ô hỏi ngoài trang; mỗi lần hỏi là một đối tượng mới */
+  question: { text: string } | null;
   scope: string;
   suggestions: string[];
 }) {
@@ -211,6 +245,7 @@ export default function Assistant({
   const next = useRef(1);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const titleId = useId();
 
   useEffect(() => {
@@ -221,7 +256,10 @@ export default function Assistant({
     log.current?.querySelector("[data-turn]:last-child")?.scrollIntoView({ block: "start" });
   }, [turns, open]);
 
-  const close = () => setOpen(false);
+  function close() {
+    setOpen(false);
+    setTimeout(() => opener.current?.focus(), 0);
+  }
 
   async function ask(question: string, replace?: number) {
     const q = question.trim();
@@ -243,21 +281,35 @@ export default function Assistant({
     setBusy(false);
   }
 
+  const asked = useRef<typeof question>(null);
+  useEffect(() => {
+    if (!question || asked.current === question) return;
+    asked.current = question;
+    void ask(question.text);
+  });
+
   function submit(e: FormEvent) {
     e.preventDefault();
     void ask(text);
   }
 
-  if (!open) return null;
+  if (!open)
+    return (
+      <div className="no-print chat-bubble fixed right-4 bottom-4 z-20 sm:right-6 sm:bottom-6">
+        <button ref={opener} onClick={() => setOpen(true)} className="btn btn-brand min-h-13! px-5! text-base">
+          <Icon name="chat" /> Hỏi số liệu
+        </button>
+      </div>
+    );
 
   return (
     <section
       role="dialog"
       aria-labelledby={titleId}
       onKeyDown={(e) => e.key === "Escape" && close()}
-      className="fixed inset-0 z-40 flex flex-col bg-card shadow-2xl sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(40rem,calc(100dvh-2rem))] sm:w-104 sm:overflow-hidden sm:rounded-md sm:border sm:border-line"
+      className="pane toast fixed inset-0 z-40 flex flex-col sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[min(40rem,calc(100dvh-2rem))] sm:w-104 sm:overflow-hidden sm:rounded-3xl"
     >
-      <header className="flex items-center gap-2 bg-brand py-2 pr-2 pl-4 text-white">
+      <header className="flex items-center gap-2 border-b border-line py-2 pr-2 pl-5">
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="font-semibold">
             Trợ lý số liệu
@@ -282,7 +334,7 @@ export default function Assistant({
         </button>
       </header>
 
-      <div ref={log} role="log" aria-label="Cuộc trò chuyện" aria-busy={busy} className="flex-1 overflow-y-auto overscroll-contain bg-paper">
+      <div ref={log} role="log" aria-label="Cuộc trò chuyện" aria-busy={busy} className="flex-1 overflow-y-auto overscroll-contain">
         {turns.length === 0 ? (
           <div className="p-4">
             <p className="mb-3 leading-6">Hỏi bằng tiếng Việt như hỏi đồng nghiệp. Trợ lý tìm số liệu và cho bạn xem cả câu SQL đã chạy.</p>
@@ -299,7 +351,7 @@ export default function Assistant({
         ) : (
           turns.map((t) => (
             <div key={t.id} data-turn className="space-y-2.5 px-4 pt-4 last:pb-4">
-              <p className="ml-auto w-fit max-w-[85%] rounded-md bg-brand px-3.5 py-2.5 break-words whitespace-pre-wrap text-white">{t.question}</p>
+              <p className="ml-auto w-fit max-w-[85%] toast rounded-2xl rounded-br-md bg-brand px-3.5 py-2.5 break-words whitespace-pre-wrap text-[#10182a]">{t.question}</p>
               <div className="card min-w-0 p-3.5 break-words">
                 <Reply t={t} retry={() => void ask(t.question, t.id)} />
               </div>

@@ -26,7 +26,7 @@ export default function ReturnDialog({ id, order, onClose, onDone }: { id: strin
             { v: true, t: "Chấp nhận", d: "Hàng về kho cửa hàng, khách được hoàn toàn bộ tiền đã trả." },
             { v: false, t: "Từ chối", d: "Đơn giữ nguyên trạng thái Đã giao." },
           ].map((x) => (
-            <label key={x.t} className={`flex gap-3 rounded-sm border p-3 ${accept === x.v ? "border-brand bg-brand-soft" : "border-line"}`}>
+            <label key={x.t} className={`flex gap-3 rounded-xl border p-3 ${accept === x.v ? "border-brand bg-brand-soft" : "border-line"}`}>
               <input type="radio" name="quyet_dinh" checked={accept === x.v} onChange={() => setAccept(x.v)} className="mt-1 accent-brand" />
               <span>
                 <span className="block font-medium">{x.t}</span>

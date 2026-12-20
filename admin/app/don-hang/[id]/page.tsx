@@ -61,7 +61,7 @@ export default function OrderPage() {
         )}
       </PageHead>
       {o.tra_hang && (
-        <section className="card mb-4 border-l-4! border-l-warn! p-4">
+        <section className="card mb-4 bg-warn-soft! p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="font-semibold">

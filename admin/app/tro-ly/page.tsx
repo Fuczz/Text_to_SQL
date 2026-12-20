@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { AskBar } from "@/components/Assistant";
 import { Columns, RankBars, Stat } from "@/components/Charts";
 import Dialog from "@/components/Dialog";
 import List, { useFilters } from "@/components/List";
+import { QUESTIONS, useWork } from "@/components/Shell";
 import { Failed, PageHead, Status } from "@/components/Ui";
 import { api, moment, num, percent, ROLE_LABEL, type AiLog, type AiOverview, type Role, type SemanticLayer } from "@/lib/api";
 import { useKept, useLoad } from "@/lib/use-load";
@@ -29,7 +31,7 @@ function Health() {
           </button>
         ))}
       </div>
-      <div className="card grid grid-cols-2 gap-px overflow-hidden bg-line! lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Câu hỏi" value={num(t.so_cau)} />
         <Stat label="Người dùng trợ lý" value={num(t.so_nguoi)} />
         <Stat label="Trả lời được" value={percent(t.ok, t.so_cau)} />
@@ -93,9 +95,9 @@ function LogDialog({ l, onClose }: { l: AiLog; onClose: () => void }) {
             </div>
           ))}
         </dl>
-        {l.blocked_reason && <p className="rounded-sm bg-price-soft px-3 py-2 text-price">{l.blocked_reason}</p>}
+        {l.blocked_reason && <p className="rounded-xl bg-price-soft px-3 py-2 text-price">{l.blocked_reason}</p>}
         {l.rating && <p>Người dùng chấm {l.rating === 1 ? "đúng" : "sai"}{l.comment && `: ${l.comment}`}</p>}
-        {l.sql ? <pre className="max-h-80 overflow-auto rounded-sm bg-ink p-3 text-xs leading-5 text-white">{l.sql}</pre> : <p className="text-muted">Câu này không sinh ra SQL.</p>}
+        {l.sql ? <pre className="max-h-80 overflow-auto rounded-xl border border-line bg-black/35 p-3 text-xs leading-5">{l.sql}</pre> : <p className="text-muted">Câu này không sinh ra SQL.</p>}
         <div className="flex justify-end">
           <button onClick={onClose} className="btn">
             Đóng
@@ -205,9 +207,13 @@ function Semantic() {
 export default function AiPage() {
   const { get, set } = useFilters();
   const at = get("muc");
+  const { ask } = useWork();
   return (
     <>
       <PageHead title="Trợ lý AI" />
+      <div className="mb-4">
+        <AskBar ask={ask} placeholder="Hỏi về số liệu toàn sàn, ví dụ: tháng này ngành hàng nào bán chạy?" suggestions={QUESTIONS} />
+      </div>
       <div role="group" aria-label="Mục" className="no-scrollbar mb-4 flex gap-5 overflow-x-auto border-b border-line">
         {TABS.map(([v, text]) => (
           <button

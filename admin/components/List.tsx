@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Pager from "@/components/Pager";
 import { Failed } from "@/components/Ui";
 import { api, num, type Paged } from "@/lib/api";
@@ -137,8 +137,8 @@ export default function List<T>({
               </tr>
             </thead>
             <tbody>
-              {kept.items.map((row) => (
-                <tr key={rowKey(row)}>
+              {kept.items.map((row, i) => (
+                <tr key={rowKey(row)} className="row" style={{ "--i": Math.min(i, 16) } as CSSProperties}>
                   {columns.map((c) => (
                     <td key={c.head} data-label={c.head} className={`${c.right ? "num" : ""} ${c.className ?? ""}`}>
                       {c.cell(row)}

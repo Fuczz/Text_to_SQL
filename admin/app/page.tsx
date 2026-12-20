@@ -55,7 +55,7 @@ export default function Home() {
         <div aria-label="Đang tải" className="skeleton h-120" />
       ) : (
         <div className="space-y-4">
-          <div className="card grid grid-cols-2 gap-px overflow-hidden bg-line! lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Doanh thu tháng này" value={shortVnd(m?.doanh_thu ?? 0)} />
             <Stat label="Đơn tháng này" value={num(m?.so_don ?? 0)} />
             <Stat label="Khách mua tháng này" value={num(m?.so_khach_mua ?? 0)} />

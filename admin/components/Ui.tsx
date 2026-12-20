@@ -17,7 +17,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 
 export function Notice({ kind, children }: { kind: "ok" | "bad"; children: ReactNode }) {
   return (
-    <p role={kind === "bad" ? "alert" : "status"} className={`rounded-sm px-3 py-2 ${kind === "bad" ? "bg-price-soft text-price" : "bg-fresh-soft text-fresh"}`}>
+    <p role={kind === "bad" ? "alert" : "status"} className={`rounded-xl px-3 py-2 ${kind === "bad" ? "bg-price-soft text-price" : "bg-fresh-soft text-fresh"}`}>
       {children}
     </p>
   );
@@ -38,8 +38,8 @@ export function PageHead({ title, note, children }: { title: string; note?: stri
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl leading-7 font-semibold">{title}</h1>
-        {note && <p className="text-muted">{note}</p>}
+        <h1 className="text-2xl leading-8 font-semibold">{title}</h1>
+        {note && <p className="text-ink/85">{note}</p>}
       </div>
       {children && <div className="no-print flex flex-wrap gap-2">{children}</div>}
     </div>
@@ -55,15 +55,33 @@ const TONE: Record<string, string> = {
   "Bị khóa": "bg-price-soft text-price", "Lỗi": "bg-price-soft text-price", "Bị chặn": "bg-price-soft text-price",
 };
 export function Status({ children }: { children: string }) {
-  return <span className={`inline-block rounded-sm px-2 py-0.5 text-xs leading-5 font-medium whitespace-nowrap ${TONE[children] ?? "bg-paper text-muted"}`}>{children}</span>;
+  return <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs leading-5 font-medium whitespace-nowrap ${TONE[children] ?? "bg-paper text-muted"}`}>{children}</span>;
+}
+
+/** Khung nhỏ thì xin ảnh thu gọn thay vì ảnh gốc, ở máy chủ nào cho phép chọn cỡ (Cloudinary, Amazon, Unsplash). */
+function smallPhoto(src: string, width: number): string {
+  if (src.startsWith("https://res.cloudinary.com/")) return src.replace(/\/image\/upload\/(?=v\d+\/)/, `/image/upload/c_limit,w_${width},q_auto,f_auto/`);
+  if (src.includes("images-amazon.com/") || src.includes("media-amazon.com/")) return src.replace(/_AC_SL\d+_/, `_AC_SL${width}_`);
+  if (src.startsWith("https://images.unsplash.com/")) return src.replace(/([?&]w)=\d+/, `$1=${width}`);
+  return src;
 }
 
 export function Thumb({ src }: { src: string | null }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-10 shrink-0 rounded-sm border border-line bg-white object-contain" />
+    <img
+      src={smallPhoto(src, 160)}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={(e) => {
+        if (e.currentTarget.src !== src) e.currentTarget.src = src; // bản thu gọn hỏng: lấy ảnh gốc
+      }}
+      className="size-10 shrink-0 rounded-xl border border-line bg-white object-contain"
+    />
   ) : (
-    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-sm border border-line bg-paper text-muted">
+    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-paper text-muted">
       <Icon name="box" size={18} />
     </span>
   );
@@ -72,8 +90,8 @@ export function Thumb({ src }: { src: string | null }) {
 export function Stars({ n }: { n: number }) {
   return (
     <span aria-label={`${n} sao`} className="whitespace-nowrap">
-      <span aria-hidden className="text-[#a86a00]">{"★".repeat(n)}</span>
-      <span aria-hidden className="text-[#c3ccd0]">{"★".repeat(5 - n)}</span>
+      <span aria-hidden className="text-warn">{"★".repeat(n)}</span>
+      <span aria-hidden className="text-white/25">{"★".repeat(5 - n)}</span>
     </span>
   );
 }

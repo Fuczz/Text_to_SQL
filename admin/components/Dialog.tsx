@@ -19,10 +19,10 @@ export default function Dialog({ title, onClose, wide = false, children }: { tit
         onClose();
       }}
       onMouseDown={(e) => e.target === ref.current && onClose()}
-      className={`m-auto w-[calc(100%-1.5rem)] rounded-sm bg-card text-ink backdrop:bg-black/50 ${wide ? "max-w-3xl" : "max-w-md"}`}
+      className={`m-auto w-[calc(100%-1.5rem)] pane rounded-3xl text-ink ${wide ? "max-w-3xl" : "max-w-md"}`}
     >
       <div className="p-5 sm:p-6">
-        <h2 className="mb-4 text-base font-semibold">{title}</h2>
+        <h2 className="mb-4 text-lg font-semibold">{title}</h2>
         {children}
       </div>
     </dialog>
