@@ -1,4 +1,5 @@
 // API của web quản trị: backend/app/api/admin.py (chỉ admin) và manage.py (số liệu tổng hợp cho cả quản lý).
+import { forget } from "@/lib/keep";
 import { getSupabase } from "@/lib/supabase";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -45,6 +46,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new ApiError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.", 0);
   }
   const json = await res.json().catch(() => null);
+  if (method !== "GET") forget();
   if (!res.ok) throw new ApiError(errorText(json?.detail, res.status), res.status);
   return json as T;
 }

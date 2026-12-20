@@ -19,8 +19,8 @@ from ai.types import UserContext
 from backend.app.api.market import NOW, cancel, deliver, err, lock_order, one, rows
 from backend.app.api.ops import log
 from backend.app.api.shop import clear_cache
-from backend.app.auth import get_current_user, require_admin
-from backend.app.db import app_engine
+from backend.app.auth import forget_profiles, get_current_user, require_admin
+from backend.app.db import app_engine, many, quick
 
 router = APIRouter(tags=["manage"])
 LY_DO_HUY_SHOP = ["Hết hàng", "Không liên hệ được khách", "Sai giá niêm yết"]
@@ -51,9 +51,11 @@ def _page(found: list[dict], page: int) -> dict:
 
 @router.get("/seller/summary")
 def seller_summary(user: UserContext = Depends(require_seller)) -> dict:
-    with app_engine.connect() as conn:
-        info = one(
+    with quick(app_engine) as conn:
+        mine = {"c": user.cua_hang_id}
+        found, by_month, by_day, best, low = many(
             conn,
+            (
             f"""
             SELECT c.id, c.ten_cua_hang, c.loai, c.tinh_thanh, c.trang_thai, c.ly_do_khoa,
               (SELECT count(*) FROM app.yeu_cau_tra_hang y JOIN demo.don_hang d ON d.id = y.don_hang_id
@@ -74,16 +76,12 @@ def seller_summary(user: UserContext = Depends(require_seller)) -> dict:
                  WHERE sp.cua_hang_id = c.id AND NOT dg.an) AS so_sao_tb
             FROM demo.cua_hang c WHERE c.id = :c
             """,
-            c=user.cua_hang_id,
-        )
-        info["theo_thang"] = rows(
-            conn,
+            mine),
+            (
             "SELECT thang, so_don, doanh_thu FROM demo.v_doanh_thu_theo_cua_hang WHERE cua_hang_id = :c"
             f" AND thang > to_char({NOW} - interval '12 months', 'YYYY-MM') ORDER BY thang",
-            c=user.cua_hang_id,
-        )
-        info["theo_ngay"] = rows(
-            conn,
+            mine),
+            (
             f"""
             SELECT to_char(n, 'YYYY-MM-DD') AS ngay, count(d.id) AS so_don, coalesce(sum(d.tien_hang - d.giam_gia), 0) AS doanh_thu
             FROM generate_series({NOW}::date - 29, {NOW}::date, interval '1 day') n
@@ -91,25 +89,21 @@ def seller_summary(user: UserContext = Depends(require_seller)) -> dict:
               AND d.ngay_dat >= n AND d.ngay_dat < n + interval '1 day'
             GROUP BY n ORDER BY n
             """,
-            c=user.cua_hang_id,
-        )
-        info["ban_chay"] = rows(
-            conn,
+            mine),
+            (
             f"""
             SELECT sp.id, sp.ten_san_pham, sp.hinh_anh[1] AS anh, sum(ct.so_luong) AS da_ban, sum(ct.thanh_tien) AS doanh_thu
             FROM demo.chi_tiet_don_hang ct JOIN demo.san_pham sp ON sp.id = ct.san_pham_id
             JOIN demo.don_hang d ON d.id = ct.don_hang_id AND d.trang_thai = 'Đã giao' AND d.ngay_dat >= {NOW}::date - 29
             WHERE d.cua_hang_id = :c GROUP BY sp.id ORDER BY da_ban DESC, sp.id LIMIT 5
             """,
-            c=user.cua_hang_id,
-        )
-        info["can_nhap"] = rows(
-            conn,
+            mine),
+            (
             "SELECT id, ten_san_pham, hinh_anh[1] AS anh, ton_kho FROM demo.san_pham WHERE cua_hang_id = :c"
             " AND trang_thai = 'Đang bán' AND ton_kho < 10 ORDER BY ton_kho, id LIMIT 5",
-            c=user.cua_hang_id,
+            mine),
         )
-    return info
+    return {**found[0], "theo_thang": by_month, "theo_ngay": by_day, "ban_chay": best, "can_nhap": low}
 
 
 @router.get("/seller/orders")
@@ -119,7 +113,7 @@ def seller_orders(
     page: int = Query(1, ge=1, le=1000),
     user: UserContext = Depends(require_seller),
 ) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         orders = rows(
             conn,
             """
@@ -212,7 +206,7 @@ def seller_products(
     page: int = Query(1, ge=1, le=1000),
     user: UserContext = Depends(require_seller),
 ) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             """
@@ -283,38 +277,40 @@ def update_product(product_id: int, body: ProductIn, user: UserContext = Depends
 
 @router.get("/manage/overview")
 def overview(_: UserContext = Depends(require_manager)) -> dict:
-    with app_engine.connect() as conn:
-        return {
-            "theo_thang": rows(
-                conn,
+    with quick(app_engine) as conn:
+        queries = {
+            "theo_thang": (
                 "SELECT thang, so_don, so_don_huy, so_don_tra, doanh_thu, so_khach_mua FROM demo.v_doanh_thu_theo_thang"
                 " ORDER BY thang DESC LIMIT 12",
-            )[::-1],
-            "trang_thai": rows(
-                conn,
+                {},
+            ),
+            "trang_thai": (
                 f"SELECT trang_thai, count(*) AS so_don FROM demo.don_hang WHERE ngay_dat >= {NOW} - interval '30 days'"
                 " GROUP BY 1 ORDER BY 2 DESC",
+                {},
             ),
-            "cua_hang": rows(
-                conn,
+            "cua_hang": (
                 "SELECT cua_hang_id, ten_cua_hang, loai, sum(so_don) AS so_don, sum(so_don_huy) AS so_don_huy,"
                 " sum(doanh_thu) AS doanh_thu FROM demo.v_doanh_thu_theo_cua_hang"
                 f" WHERE thang >= to_char({NOW} - interval '2 months', 'YYYY-MM') GROUP BY 1, 2, 3 ORDER BY 6 DESC LIMIT 10",
+                {},
             ),
-            "danh_muc": rows(
-                conn,
+            "danh_muc": (
                 "SELECT danh_muc_cap_1 AS ten, sum(so_luong_ban) AS so_luong, sum(doanh_thu_truoc_giam_gia) AS doanh_thu"
                 f" FROM demo.v_doanh_thu_theo_danh_muc WHERE thang >= to_char({NOW} - interval '2 months', 'YYYY-MM')"
                 " GROUP BY 1 ORDER BY 3 DESC",
+                {},
             ),
         }
+        found = dict(zip(queries, many(conn, *queries.values())))
+    return {**found, "theo_thang": found["theo_thang"][::-1]}
 
 
 # ---------------------------------------------------------------- admin
 
 @router.get("/admin/applications")
 def list_applications(_: UserContext = Depends(require_admin)) -> list[dict]:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return rows(
             conn,
             "SELECT a.id, a.ten_cua_hang, a.tinh_thanh, a.gioi_thieu, a.trang_thai, a.ly_do, a.created_at, p.full_name, u.email"
@@ -373,12 +369,13 @@ def decide_application(
     except IntegrityError as exc:
         raise err(status.HTTP_409_CONFLICT, "Tên cửa hàng đã có người dùng, hãy từ chối và đề nghị đổi tên") from exc
     clear_cache()
+    forget_profiles()
     return {"status": "ok", "cua_hang_id": store_id}
 
 
 @router.get("/admin/users")
 def list_users(q: str = Query("", max_length=100), _: UserContext = Depends(require_admin)) -> list[dict]:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return rows(
             conn,
             "SELECT p.user_id, p.full_name, u.email, p.role, p.cua_hang_id, c.ten_cua_hang, p.ma_kh, p.created_at,"
@@ -412,10 +409,11 @@ def set_role(user_id: uuid.UUID, body: RoleIn, admin: UserContext = Depends(requ
             raise err(status.HTTP_404_NOT_FOUND, "Không tìm thấy tài khoản")
         email = one(conn, "SELECT email FROM auth.users WHERE id = :u", u=user_id)["email"]
         log(conn, admin.user_id, "Đổi vai trò", email, f"Vai trò mới: {ROLE_NAME[body.role]}")
+    forget_profiles()
     return {"status": "ok"}
 
 
 @router.get("/admin/stores")
 def list_stores(_: UserContext = Depends(require_admin)) -> list[dict]:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return rows(conn, "SELECT id, ten_cua_hang FROM demo.cua_hang ORDER BY ten_cua_hang")

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal, Optional
 from urllib.parse import urlsplit
 
@@ -19,7 +20,7 @@ from backend.app.api import ops
 from backend.app.api.manage import OrderActionIn, require_seller, seller_order_action
 from backend.app.api.market import NOW, Ten, decide_return, err, one, rows
 from backend.app.api.shop import clear_cache
-from backend.app.db import app_engine
+from backend.app.db import app_engine, many, quick
 
 router = APIRouter(prefix="/seller", tags=["seller"])
 Page = Annotated[int, Query(ge=1, le=1000)]
@@ -27,7 +28,7 @@ Page = Annotated[int, Query(ge=1, le=1000)]
 
 @router.get("/orders/{order_id}")
 def order(order_id: int, user: UserContext = Depends(require_seller)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return ops.order_detail(conn, order_id, user.cua_hang_id)
 
 
@@ -39,12 +40,16 @@ class BulkConfirmIn(BaseModel):
 @router.post("/orders-confirm")
 def confirm_many(body: BulkConfirmIn, user: UserContext = Depends(require_seller)) -> dict:
     """Xác nhận từng đơn một; đơn nào không được thì báo lại, các đơn khác vẫn xong."""
-    failed = []
-    for order_id in dict.fromkeys(body.ids):
+    def confirm(order_id: int) -> Optional[dict]:
         try:
             seller_order_action(order_id, OrderActionIn(hanh_dong="xac_nhan", don_vi_van_chuyen=body.don_vi_van_chuyen), user)
         except HTTPException as exc:
-            failed.append({"id": order_id, "loi": exc.detail})
+            return {"id": order_id, "loi": exc.detail}
+        return None
+
+    # Mỗi đơn là một giao dịch riêng nên làm được 4 đơn cùng lúc; tuần tự thì 50 đơn mất cả phút vì đường truyền.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        failed = [f for f in pool.map(confirm, dict.fromkeys(body.ids)) if f]
     return {"xong": len(set(body.ids)) - len(failed), "loi": failed}
 
 
@@ -52,7 +57,7 @@ def confirm_many(body: BulkConfirmIn, user: UserContext = Depends(require_seller
 
 @router.get("/returns")
 def returns(trang_thai: ops.RETURN_STATUS = "", page: Page = 1, user: UserContext = Depends(require_seller)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return ops.list_returns(conn, user.cua_hang_id, trang_thai, page)
 
 
@@ -87,7 +92,7 @@ def set_many(body: BulkProductIn, user: UserContext = Depends(require_seller)) -
 @router.get("/vouchers")
 def vouchers(q: str = Query("", max_length=40), tinh_trang: ops.VOUCHER_STATE = "", page: Page = 1,
              user: UserContext = Depends(require_seller)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return ops.list_vouchers(conn, user.cua_hang_id, q, tinh_trang, page)
 
 
@@ -124,10 +129,10 @@ def reviews(
     page: Page = 1,
     user: UserContext = Depends(require_seller),
 ) -> dict:
-    with app_engine.connect() as conn:
-        found = rows(
+    with quick(app_engine) as conn:
+        found, stars = many(
             conn,
-            """
+            ("""
             SELECT dg.id, dg.so_sao, dg.noi_dung, dg.ngay_danh_gia, dg.phan_hoi, dg.ngay_phan_hoi, sp.id AS san_pham_id,
                    sp.ten_san_pham, sp.hinh_anh[1] AS anh, d.ma_don, left(dg.ma_kh, 2) || '****' || right(dg.ma_kh, 2) AS khach,
                    count(*) OVER () AS tong
@@ -135,14 +140,9 @@ def reviews(
             WHERE sp.cua_hang_id = :c AND NOT dg.an AND (CAST(:sao AS int) IS NULL OR dg.so_sao = :sao)
               AND (NOT :chua OR dg.phan_hoi IS NULL)
             ORDER BY dg.ngay_danh_gia DESC, dg.id DESC LIMIT :lim OFFSET :off
-            """,
-            c=user.cua_hang_id, sao=so_sao, chua=chua_tra_loi, **ops.window(page),
-        )
-        stars = rows(
-            conn,
-            "SELECT dg.so_sao, count(*) AS so_luong FROM demo.danh_gia dg JOIN demo.san_pham sp ON sp.id = dg.san_pham_id"
-            " WHERE sp.cua_hang_id = :c AND NOT dg.an GROUP BY 1",
-            c=user.cua_hang_id,
+            """, {"c": user.cua_hang_id, "sao": so_sao, "chua": chua_tra_loi, **ops.window(page)}),
+            ("SELECT dg.so_sao, count(*) AS so_luong FROM demo.danh_gia dg JOIN demo.san_pham sp ON sp.id = dg.san_pham_id"
+            " WHERE sp.cua_hang_id = :c AND NOT dg.an GROUP BY 1", {"c": user.cua_hang_id}),
         )
     return {**ops.paged(found, page), "phan_bo_sao": {str(s["so_sao"]): s["so_luong"] for s in stars}}
 
@@ -176,7 +176,7 @@ def customers(
 ) -> dict:
     """Chỉ số liệu mua hàng tại cửa hàng này; không có email, số điện thoại hay đơn ở cửa hàng khác."""
     order_by = {"chi_tieu": "chi_tieu DESC", "so_don": "so_don DESC", "gan_day": "don_gan_nhat DESC"}[sap_xep]
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             f"""
@@ -194,7 +194,7 @@ def customers(
 
 @router.get("/report")
 def report(span: tuple[dt.date, dt.date] = Depends(ops.date_range), user: UserContext = Depends(require_seller)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return ops.report(conn, user.cua_hang_id, span)
 
 
@@ -220,7 +220,7 @@ class StoreIn(BaseModel):
 
 @router.get("/store")
 def store(user: UserContext = Depends(require_seller)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return one(
             conn,
             "SELECT id, ma_cua_hang, ten_cua_hang, tinh_thanh, loai, ngay_tham_gia, trang_thai, gioi_thieu, anh_dai_dien, ly_do_khoa"

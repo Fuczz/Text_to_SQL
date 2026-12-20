@@ -21,7 +21,7 @@ from ai.types import UserContext
 from backend.app.api.shop import clear_cache
 from backend.app.auth import get_current_user
 from backend.app.config import settings
-from backend.app.db import _json_value, app_engine
+from backend.app.db import _json_value, app_engine, many, quick
 
 router = APIRouter(prefix="/shop", tags=["market"])
 
@@ -81,8 +81,15 @@ def require_buyer(user: UserContext = Depends(get_current_user)) -> UserContext:
     return user
 
 
+SETTINGS_QUERY: tuple[str, dict] = ("SELECT khoa, gia_tri FROM app.cai_dat", {})
+
+
 def load_settings(conn: Connection) -> dict[str, int]:
-    saved = {r["khoa"]: int(r["gia_tri"]) for r in rows(conn, "SELECT khoa, gia_tri FROM app.cai_dat")}
+    return merge_settings(rows(conn, SETTINGS_QUERY[0]))
+
+
+def merge_settings(found: list[dict[str, Any]]) -> dict[str, int]:
+    saved = {r["khoa"]: int(r["gia_tri"]) for r in found}
     return {k: saved.get(k, v) for k, v in DEFAULT_SETTINGS.items()}
 
 
@@ -227,7 +234,7 @@ def public_config() -> dict:
     """Phí giao hàng để trang cửa hàng hiển thị; số tiền thật luôn tính lại lúc đặt."""
     global _config
     if not _config[1] or time.monotonic() - _config[0] > 60:
-        with app_engine.connect() as conn:
+        with quick(app_engine) as conn:
             _config = (time.monotonic(), load_settings(conn))
     return {k: v for k, v in _config[1].items() if k != "cau_hoi_moi_ngay"}
 
@@ -257,30 +264,25 @@ def _save_address(conn: Connection, user: UserContext, a: AddressIn) -> None:
 
 @router.get("/account")
 def account(user: UserContext = Depends(get_current_user)) -> dict:
-    with app_engine.begin() as conn:
-        if user.role == "khach_hang":
+    if user.role == "khach_hang" and not user.ma_kh:
+        with app_engine.begin() as conn:
             ensure_customer(conn, user)
-        info = one(
+    me = {"u": user.user_id}
+    with quick(app_engine) as conn:
+        info, address, application = many(
             conn,
-            """
+            ("""
             SELECT p.full_name, p.role, p.cua_hang_id, p.ma_kh, u.email, c.ten_cua_hang, k.hang_thanh_vien, k.ngay_dang_ky
             FROM app.profiles p JOIN auth.users u ON u.id = p.user_id
             LEFT JOIN demo.cua_hang c ON c.id = p.cua_hang_id
             LEFT JOIN demo.khach_hang k ON k.ma_kh = p.ma_kh
             WHERE p.user_id = :u
-            """,
-            u=user.user_id,
+            """, me),
+            ("SELECT nguoi_nhan, so_dien_thoai, tinh_thanh, dia_chi FROM app.dia_chi WHERE user_id = :u", me),
+            ("SELECT ten_cua_hang, tinh_thanh, gioi_thieu, trang_thai, ly_do, created_at FROM app.don_mo_cua_hang"
+            " WHERE user_id = :u ORDER BY created_at DESC LIMIT 1", me),
         )
-        info["dia_chi"] = one(
-            conn, "SELECT nguoi_nhan, so_dien_thoai, tinh_thanh, dia_chi FROM app.dia_chi WHERE user_id = :u", u=user.user_id
-        )
-        info["don_mo_cua_hang"] = one(
-            conn,
-            "SELECT ten_cua_hang, tinh_thanh, gioi_thieu, trang_thai, ly_do, created_at FROM app.don_mo_cua_hang"
-            " WHERE user_id = :u ORDER BY created_at DESC LIMIT 1",
-            u=user.user_id,
-        )
-    return info
+    return {**info[0], "dia_chi": address[0] if address else None, "don_mo_cua_hang": application[0] if application else None}
 
 
 class AccountIn(BaseModel):
@@ -397,7 +399,7 @@ def _price_cart(conn: Connection, body: QuoteIn, tinh: Optional[str], own_store:
 @router.post("/quote")
 def quote(body: QuoteIn, user: UserContext = Depends(require_buyer)) -> dict:
     """Tính thử tiền trước khi đặt, cùng công thức với lúc đặt thật."""
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         groups = _price_cart(conn, body, body.tinh_thanh, user.cua_hang_id, lock=False)
     return {"cua_hang": groups, "tong": sum(g["tong_thanh_toan"] for g in groups)}
 
@@ -496,7 +498,7 @@ def ask_return(order_id: int, body: ReturnIn, user: UserContext = Depends(requir
 
 @router.get("/returns")
 def my_returns(user: UserContext = Depends(get_current_user)) -> list[dict]:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return rows(
             conn,
             "SELECT y.don_hang_id, y.ly_do, y.mo_ta, y.trang_thai, y.phan_hoi, y.created_at FROM app.yeu_cau_tra_hang y"

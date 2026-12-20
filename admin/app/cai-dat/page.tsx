@@ -13,7 +13,7 @@ const FIELDS: { key: keyof Settings; label: string; hint: string; step: number; 
 ];
 
 export default function SettingsPage() {
-  const { data, error, retry } = useLoad("settings", () => api.get<{ gia_tri: Settings; mac_dinh: Settings }>("/admin/settings"));
+  const { data, error, retry } = useLoad("settings", () => api.get<{ gia_tri: Settings; mac_dinh: Settings }>("/admin/settings"), { fresh: true });
   const save = useAction(() => {
     toast("Đã lưu cài đặt");
     retry();

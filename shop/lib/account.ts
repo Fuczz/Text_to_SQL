@@ -4,6 +4,7 @@
 // quyết định HIỆN nút nào; quyền thật do backend kiểm tra ở từng API.
 import { useEffect, useSyncExternalStore } from "react";
 import { getAccount, type Account } from "@/lib/shop";
+import { forget } from "@/lib/keep";
 import { getSupabase } from "@/lib/supabase";
 
 type State = { status: "loading" | "guest" | "ready" | "error"; account?: Account; message?: string };
@@ -36,6 +37,7 @@ function start() {
     getSupabase().auth.onAuthStateChange((_event, session) => {
       const next = session?.user.id ?? null;
       if (next === userId) return; // chỉ là làm mới token
+      if (userId !== undefined) forget();
       userId = next;
       if (!next) return set({ status: "guest" });
       set(LOADING);

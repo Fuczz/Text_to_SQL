@@ -1,4 +1,5 @@
 // API của Chợ Mây: xem hàng (backend/app/api/shop.py), mua bán (market.py), kênh người bán (manage.py, seller.py).
+import { forget } from "@/lib/keep";
 import { getSupabase } from "@/lib/supabase";
 
 export const ADMIN_URL = process.env.NEXT_PUBLIC_ADMIN_URL ?? "http://localhost:3002";
@@ -198,6 +199,7 @@ async function call<T>(path: string, { method = "GET", body, token }: Options = 
     throw new ShopError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.", 0);
   }
   const data = await res.json().catch(() => null);
+  if (method !== "GET" && path !== "/shop/quote") forget(); // hỏi giá không làm đổi dữ liệu
   if (!res.ok) throw new ShopError(errorText(data?.detail, res.status), res.status);
   return data as T;
 }

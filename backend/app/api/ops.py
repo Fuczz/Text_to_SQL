@@ -13,6 +13,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
 from backend.app.api.market import NOW, err, one, rows
+from backend.app.db import many
 
 PAGE_SIZE = 20
 
@@ -40,9 +41,10 @@ def log(conn: Connection, user_id: str, action: str, target: str, note: Optional
 # ---------------------------------------------------------------- đơn hàng
 
 def order_detail(conn: Connection, order_id: int, store: Optional[int]) -> dict:
-    d = one(
+    this = {"id": order_id}
+    found, items, payments, returns = many(
         conn,
-        """
+        ("""
         SELECT d.id, d.ma_don, d.ngay_dat, d.trang_thai, d.ly_do_huy, d.phuong_thuc_thanh_toan, d.kenh, d.tien_hang, d.giam_gia,
                d.phi_van_chuyen, d.tong_thanh_toan, d.tinh_thanh_giao, d.ma_kh, d.cua_hang_id, c.ten_cua_hang,
                c.tinh_thanh AS tinh_thanh_gui, v.ma_code AS ma_giam_gia,
@@ -52,26 +54,15 @@ def order_detail(conn: Connection, order_id: int, store: Optional[int]) -> dict:
         LEFT JOIN demo.ma_giam_gia v ON v.id = d.ma_giam_gia_id
         LEFT JOIN demo.van_chuyen vc ON vc.don_hang_id = d.id LEFT JOIN app.giao_hang g ON g.don_hang_id = d.id
         WHERE d.id = :id AND (CAST(:c AS int) IS NULL OR d.cua_hang_id = :c)
-        """,
-        id=order_id, c=store,
+        """, {**this, "c": store}),
+        ("SELECT ct.san_pham_id, sp.ma_sp, sp.ten_san_pham, sp.hinh_anh[1] AS anh, ct.so_luong, ct.don_gia, ct.thanh_tien"
+        " FROM demo.chi_tiet_don_hang ct JOIN demo.san_pham sp ON sp.id = ct.san_pham_id WHERE ct.don_hang_id = :id ORDER BY ct.id", this),
+        ("SELECT ngay_thanh_toan, so_tien, phuong_thuc, loai FROM demo.thanh_toan WHERE don_hang_id = :id ORDER BY id", this),
+        ("SELECT id, ly_do, mo_ta, trang_thai, phan_hoi, created_at, xu_ly_luc FROM app.yeu_cau_tra_hang WHERE don_hang_id = :id", this),
     )
-    if d is None:
+    if not found:   # đơn không có, hoặc của cửa hàng khác: bỏ luôn ba kết quả kia
         raise err(status.HTTP_404_NOT_FOUND, "Không tìm thấy đơn hàng")
-    d["san_pham"] = rows(
-        conn,
-        "SELECT ct.san_pham_id, sp.ma_sp, sp.ten_san_pham, sp.hinh_anh[1] AS anh, ct.so_luong, ct.don_gia, ct.thanh_tien"
-        " FROM demo.chi_tiet_don_hang ct JOIN demo.san_pham sp ON sp.id = ct.san_pham_id WHERE ct.don_hang_id = :id ORDER BY ct.id",
-        id=order_id,
-    )
-    d["thanh_toan"] = rows(
-        conn, "SELECT ngay_thanh_toan, so_tien, phuong_thuc, loai FROM demo.thanh_toan WHERE don_hang_id = :id ORDER BY id", id=order_id
-    )
-    d["tra_hang"] = one(
-        conn,
-        "SELECT id, ly_do, mo_ta, trang_thai, phan_hoi, created_at, xu_ly_luc FROM app.yeu_cau_tra_hang WHERE don_hang_id = :id",
-        id=order_id,
-    )
-    return d
+    return {**found[0], "san_pham": items, "thanh_toan": payments, "tra_hang": returns[0] if returns else None}
 
 
 RETURN_STATUS = Literal["", "Chờ xử lý", "Chấp nhận", "Từ chối"]
@@ -237,64 +228,60 @@ def report(conn: Connection, store: Optional[int], span: tuple[dt.date, dt.date]
                {money} AS doanh_thu, coalesce(sum(d.giam_gia) FILTER (WHERE d.trang_thai = 'Đã giao'), 0) AS giam_gia,
                count(DISTINCT d.ma_kh) AS so_khach
         FROM demo.don_hang d WHERE {scope}"""
-    out: dict[str, Any] = {
-        "tu": tu.isoformat(), "den": den.isoformat(), "don_vi": "ngay" if unit == "day" else "thang",
-        "tong": one(conn, total_sql, **p),
-        "ky_truoc": one(conn, total_sql, **prev),
-        "theo_moc": rows(
-            conn,
+    queries: dict[str, tuple[str, dict[str, Any]]] = {
+        "tong": (total_sql, p),
+        "ky_truoc": (total_sql, prev),
+        "theo_moc": (
             f"""
             SELECT to_char(n, '{fmt}') AS moc, count(d.id) AS so_don, {money} AS doanh_thu
             FROM generate_series(date_trunc('{unit}', CAST(:tu AS timestamp)), CAST(:den AS timestamp) - interval '1 day', interval '1 {unit}') n
             LEFT JOIN demo.don_hang d ON date_trunc('{unit}', d.ngay_dat) = n AND {scope}
             GROUP BY n ORDER BY n
             """,
-            **p,
+            p,
         ),
-        "thanh_toan": rows(
-            conn,
+        "thanh_toan": (
             f"SELECT d.phuong_thuc_thanh_toan AS ten, count(*) AS so_don, {money} AS doanh_thu FROM demo.don_hang d"
             f" WHERE {scope} GROUP BY 1 ORDER BY 3 DESC",
-            **p,
+            p,
         ),
-        "tinh_thanh": rows(
-            conn,
+        "tinh_thanh": (
             f"SELECT d.tinh_thanh_giao AS ten, count(*) AS so_don, {money} AS doanh_thu FROM demo.don_hang d"
             f" WHERE {scope} GROUP BY 1 ORDER BY 3 DESC LIMIT 10",
-            **p,
+            p,
         ),
-        "ly_do_huy": rows(
-            conn,
+        "ly_do_huy": (
             f"SELECT coalesce(d.ly_do_huy, 'Không ghi') AS ten, count(*) AS so_don FROM demo.don_hang d"
             f" WHERE {scope} AND d.trang_thai = 'Đã hủy' GROUP BY 1 ORDER BY 2 DESC",
-            **p,
+            p,
         ),
-        "san_pham": rows(
-            conn,
+        "san_pham": (
             f"""
             SELECT sp.id, sp.ma_sp, sp.ten_san_pham AS ten, sum(ct.so_luong) AS so_luong, sum(ct.thanh_tien) AS doanh_thu
             FROM demo.chi_tiet_don_hang ct JOIN demo.don_hang d ON d.id = ct.don_hang_id AND d.trang_thai = 'Đã giao'
             JOIN demo.san_pham sp ON sp.id = ct.san_pham_id WHERE {scope} GROUP BY sp.id ORDER BY 5 DESC, 1 LIMIT 20
             """,
-            **p,
+            p,
         ),
     }
     if store is None:
-        out["cua_hang"] = rows(
-            conn,
+        queries["cua_hang"] = (
             f"SELECT c.id, c.ten_cua_hang AS ten, count(*) AS so_don, count(*) FILTER (WHERE d.trang_thai = 'Đã hủy') AS da_huy,"
             f" {money} AS doanh_thu FROM demo.don_hang d JOIN demo.cua_hang c ON c.id = d.cua_hang_id WHERE {scope}"
             " GROUP BY c.id ORDER BY 5 DESC, 1",
-            **p,
+            p,
         )
-        out["danh_muc"] = rows(
-            conn,
+        queries["danh_muc"] = (
             f"""
             SELECT coalesce(cha.ten_danh_muc, dm.ten_danh_muc) AS ten, sum(ct.so_luong) AS so_luong, sum(ct.thanh_tien) AS doanh_thu
             FROM demo.chi_tiet_don_hang ct JOIN demo.don_hang d ON d.id = ct.don_hang_id AND d.trang_thai = 'Đã giao'
             JOIN demo.san_pham sp ON sp.id = ct.san_pham_id JOIN demo.danh_muc dm ON dm.id = sp.danh_muc_id
             LEFT JOIN demo.danh_muc cha ON cha.id = dm.danh_muc_cha_id WHERE {scope} GROUP BY 1 ORDER BY 3 DESC
             """,
-            **p,
+            p,
         )
-    return out
+    found = dict(zip(queries, many(conn, *queries.values())))
+    return {
+        "tu": tu.isoformat(), "den": den.isoformat(), "don_vi": "ngay" if unit == "day" else "thang",
+        **found, "tong": found["tong"][0], "ky_truoc": found["ky_truoc"][0],
+    }

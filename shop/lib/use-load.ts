@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchOnce, recall } from "@/lib/keep";
 
 /** Đặt tiêu đề tab theo dữ liệu vừa tải (trang chạy ở trình duyệt nên không dùng metadata được). */
 export function useTitle(name?: string) {
@@ -9,15 +10,18 @@ export function useTitle(name?: string) {
   }, [name]);
 }
 
-/** Gọi API khi `key` đổi; bỏ qua kết quả về muộn của lần gọi trước. */
-export function useLoad<T>(key: string, load: () => Promise<T>) {
+/**
+ * Gọi API khi `key` đổi; bỏ qua kết quả về muộn của lần gọi trước. Đã tải gần đây thì trả ngay bản cũ rồi cập nhật ngầm.
+ * `fresh`: luôn chờ bản mới, dùng cho số tiền sắp trả và form sửa.
+ */
+export function useLoad<T>(key: string, load: () => Promise<T>, { fresh = false } = {}) {
   const [state, setState] = useState<{ key: string; data?: T; error?: Error }>({ key: "" });
   const [attempt, setAttempt] = useState(0);
   const full = `${key}#${attempt}`;
 
   useEffect(() => {
     let stale = false;
-    load().then(
+    (fresh ? load() : fetchOnce(key, load, attempt > 0)).then(
       (data) => !stale && setState({ key: full, data }),
       (error: Error) => !stale && setState({ key: full, error }),
     );
@@ -29,7 +33,8 @@ export function useLoad<T>(key: string, load: () => Promise<T>) {
   }, [full]);
 
   const current = state.key === full ? state : undefined;
-  return { data: current?.data, error: current?.error, retry: useCallback(() => setAttempt((n) => n + 1), []) };
+  const data = current ? current.data : fresh || attempt > 0 ? undefined : recall<T>(key);
+  return { data, error: current?.error, retry: useCallback(() => setAttempt((n) => n + 1), []) };
 }
 
 /** Giữ dữ liệu cũ trong lúc tải lại để danh sách không nhảy về khung chờ. */

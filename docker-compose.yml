@@ -6,7 +6,9 @@ services:
   backend:
     build: .
     ports:
+      # Mở cả IPv6: Windows thử ::1 trước khi gọi localhost, không có cổng thì mỗi kết nối mới chờ thêm 0,2 giây.
       - "127.0.0.1:8000:8000"
+      - "[::1]:8000:8000"
     volumes:
       # Gắn .env lúc chạy thay vì chép vào image, để key không nằm trong image.
       - type: bind
@@ -27,6 +29,7 @@ services:
     build: ./frontend
     ports:
       - "127.0.0.1:3000:3000"
+      - "[::1]:3000:3000"
     depends_on:
       backend:
         condition: service_healthy
@@ -36,6 +39,7 @@ services:
     build: ./shop
     ports:
       - "127.0.0.1:3001:3001"
+      - "[::1]:3001:3001"
     depends_on:
       backend:
         condition: service_healthy
@@ -45,6 +49,7 @@ services:
     build: ./admin
     ports:
       - "127.0.0.1:3002:3002"
+      - "[::1]:3002:3002"
     depends_on:
       backend:
         condition: service_healthy

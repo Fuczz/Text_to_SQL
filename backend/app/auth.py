@@ -4,10 +4,11 @@ Frontend đăng nhập trực tiếp với Supabase, rồi gửi `Authorization:
 """
 from __future__ import annotations
 
-from typing import Optional
+import time
+from typing import Any, Optional
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 from sqlalchemy import text
@@ -15,16 +16,48 @@ from sqlalchemy import text
 from ai.semantic import allowed_tables_for_role
 from ai.types import UserContext
 from backend.app.config import settings
-from backend.app.db import app_engine
+from backend.app.db import app_engine, quick
 
 _bearer = HTTPBearer(auto_error=False)
 _jwks_client: Optional[PyJWKClient] = None
+
+# Nhớ hồ sơ trong chốc lát để các lượt XEM liên tiếp khỏi hỏi lại CSDL. Thao tác ghi và hỏi AI luôn đọc hồ sơ mới.
+# Khóa tài khoản hay đổi vai trò qua API thì xóa ngay (forget_profiles); sửa thẳng trong CSDL thì chậm nhất 15 giây.
+PROFILE_SECONDS = 15
+_profiles: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def forget_profiles() -> None:
+    global _profiles
+    _profiles = {}
+
+
+def _profile(user_id: str, reading: bool) -> Optional[dict[str, Any]]:
+    kept = _profiles   # giữ bản đang dùng: nếu bị xóa giữa chừng thì kết quả cũ không lọt vào bản mới
+    hit = kept.get(user_id)
+    if reading and hit and time.monotonic() - hit[0] < PROFILE_SECONDS:
+        return hit[1]
+    with quick(app_engine) as conn:
+        row = conn.execute(
+            text("SELECT role, cua_hang_id, ma_kh, bi_khoa, ly_do_khoa FROM app.profiles WHERE user_id = :uid"),
+            {"uid": user_id},
+        ).mappings().first()
+    if row is None:
+        kept.pop(user_id, None)
+        return None
+    profile = dict(row)
+    if profile["ma_kh"] or profile["role"] in ("admin", "quan_ly"):
+        if len(kept) > 1000:
+            kept.clear()
+        kept[user_id] = (time.monotonic(), profile)
+    # else: chưa có mã khách thì mã có thể xuất hiện ngay ở lần mua đầu, không nhớ.
+    return profile
 
 
 def _jwks() -> PyJWKClient:
     global _jwks_client
     if _jwks_client is None:
-        _jwks_client = PyJWKClient(f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json")
+        _jwks_client = PyJWKClient(f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json", lifespan=3600)
     return _jwks_client
 
 
@@ -41,7 +74,9 @@ def _unauthorized(message: str) -> HTTPException:
     return HTTPException(status.HTTP_401_UNAUTHORIZED, detail=message, headers={"WWW-Authenticate": "Bearer"})
 
 
-def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(_bearer)) -> UserContext:
+def get_current_user(
+    creds: Optional[HTTPAuthorizationCredentials] = Depends(_bearer), request: Request = None  # type: ignore[assignment]
+) -> UserContext:
     if creds is None:
         raise _unauthorized("Chưa đăng nhập")
     try:
@@ -50,11 +85,7 @@ def get_current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(_be
         raise _unauthorized(f"Token không hợp lệ: {exc}") from exc
 
     user_id = claims.get("sub")
-    with app_engine.connect() as conn:
-        profile = conn.execute(
-            text("SELECT role, cua_hang_id, ma_kh, bi_khoa, ly_do_khoa FROM app.profiles WHERE user_id = :uid"),
-            {"uid": user_id},
-        ).mappings().first()
+    profile = _profile(user_id, reading=request is not None and request.method == "GET")
     if profile is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Tài khoản chưa có hồ sơ trong app.profiles")
     if profile["bi_khoa"]:

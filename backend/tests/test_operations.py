@@ -255,6 +255,35 @@ def test_locked_account_is_refused_by_real_auth(client, monkeypatch):
     assert auth.get_current_user(Creds()).role == "khach_hang"
 
 
+def test_remembered_profile_never_outlives_a_lock_or_role_change(client, monkeypatch):
+    """Lượt GET được nhớ hồ sơ 15 giây, nhưng khóa hay đổi vai trò phải có hiệu lực ngay, và ghi thì luôn đọc mới."""
+    from starlette.requests import Request
+
+    admin, uid = _signup("admin"), _signup("quan_ly")["X-Test-User"]
+    monkeypatch.setattr(auth, "app_engine", engine)
+    monkeypatch.setattr(auth, "_decode", lambda token: {"sub": token})
+
+    class Creds:
+        credentials = uid
+
+    def role(method="GET"):
+        return auth.get_current_user(Creds(), Request({"type": "http", "method": method, "headers": []})).role
+
+    assert role() == "quan_ly"
+    with engine.begin() as conn:                                   # sửa thẳng trong CSDL, không qua API
+        conn.execute(text("UPDATE app.profiles SET bi_khoa = true WHERE user_id = :u"), {"u": uid})
+    assert role() == "quan_ly"                                     # đang nhớ
+    with pytest.raises(HTTPException):
+        role("POST")
+    assert client.post(f"/admin/users/{uid}/lock", headers=admin, json={"khoa": False}).status_code == 200
+    assert role() == "quan_ly"
+    assert client.put(f"/admin/users/{uid}/role", headers=admin, json={"role": "khach_hang"}).status_code == 200
+    assert role() == "khach_hang"
+    assert client.post(f"/admin/users/{uid}/lock", headers=admin, json={"khoa": True, "ly_do": "thử"}).status_code == 200
+    with pytest.raises(HTTPException):
+        role()
+
+
 def test_report_matches_orders_and_stays_in_store(client):
     span = "tu=2026-03-01&den=2026-03-31"
     mine = client.get(f"/seller/report?{span}", headers=_signup("nguoi_ban", 1)).json()

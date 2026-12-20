@@ -10,6 +10,7 @@ Các thao tác GHI (đặt đơn, đánh giá, quản lý sản phẩm...) nằm
 from __future__ import annotations
 
 import copy
+import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Literal, Optional
@@ -18,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from ai.types import UserContext
 from backend.app.auth import get_current_user
-from backend.app.db import _json_value, demo_engine
+from backend.app.db import app_engine, demo_engine, records
 
 router = APIRouter(prefix="/shop", tags=["shop"])
 
@@ -38,18 +39,24 @@ SORTS = {
     "danh_gia": "so_sao_tb DESC NULLS LAST, so_danh_gia DESC, sp.id",
 }
 
-_STATS = """
+def _stats(only: str = "") -> str:
+    """Số đã bán và điểm đánh giá theo sản phẩm. `only`: điều kiện trên san_pham_id để khỏi tính cả sàn khi chỉ cần vài món."""
+    return f"""
   ban AS (
     SELECT ct.san_pham_id, SUM(ct.so_luong) AS da_ban
     FROM demo.chi_tiet_don_hang ct
     JOIN demo.don_hang d ON d.id = ct.don_hang_id AND d.trang_thai = 'Đã giao'
+    {only and 'WHERE ct.san_pham_id ' + only}
     GROUP BY ct.san_pham_id
   ),
   dg AS (
     SELECT san_pham_id, COUNT(*) AS so_danh_gia, ROUND(AVG(so_sao), 1) AS so_sao_tb
-    FROM demo.danh_gia GROUP BY san_pham_id
+    FROM demo.danh_gia {only and 'WHERE san_pham_id ' + only} GROUP BY san_pham_id
   )
 """
+
+
+_STATS = _stats()
 
 _PRODUCT_COLUMNS = """
   sp.id, sp.ma_sp, sp.ten_san_pham, sp.thuong_hieu, sp.gia_niem_yet, sp.gia_goc, sp.hinh_anh[1] AS anh, sp.ton_kho, sp.trang_thai, sp.ngay_dang,
@@ -67,25 +74,35 @@ _PRODUCT_FROM = """
 """
 
 
-def _query(sql: str, params: dict[str, Any], ctx: dict[str, str]) -> list[dict[str, Any]]:
-    raw = demo_engine.raw_connection()
+Queries = list[tuple[str, dict[str, Any]]]
+
+
+def _query_many(queries: Queries, ctx: dict[str, str]) -> list[list[dict[str, Any]]]:
+    """Cả giao dịch chỉ đọc (mở, đặt ngữ cảnh RLS, các câu SELECT, đóng) đi trong MỘT lượt về Supabase."""
+    proxy = demo_engine.raw_connection()
+    conn = proxy.driver_connection
     try:
-        cur = raw.cursor()
-        try:
-            # Gộp vào một lượt gọi: mỗi lượt đi về Supabase tốn cả trăm mili giây.
-            cur.execute(
-                "SELECT set_config('transaction_read_only', 'on', true), set_config('app.role', %(role)s, true), set_config('app.cua_hang_id', %(cua_hang_id)s, true),"
+        conn.autocommit = True   # tự gửi BEGIN và ROLLBACK bên dưới để gộp chung lượt
+        with conn.pipeline():
+            conn.execute("BEGIN READ ONLY")
+            conn.execute(
+                "SELECT set_config('app.role', %(role)s, true), set_config('app.cua_hang_id', %(cua_hang_id)s, true),"
                 " set_config('app.ma_kh', %(ma_kh)s, true)",
                 ctx,
             )
-            cur.execute(sql, params)
-            names = [d.name for d in (cur.description or [])]
-            return [{n: _json_value(v) for n, v in zip(names, row)} for row in cur.fetchall()]
-        finally:
-            cur.close()
-            raw.rollback()
+            cursors = [conn.execute(sql, params) for sql, params in queries]
+            conn.execute("ROLLBACK")
+        conn.autocommit = False
+        return [records(c) for c in cursors]
+    except BaseException:
+        proxy.invalidate()   # lỗi giữa chừng: bỏ hẳn kết nối, không trả về pool khi còn dở giao dịch
+        raise
     finally:
-        raw.close()
+        proxy.close()
+
+
+def _query(sql: str, params: dict[str, Any], ctx: dict[str, str]) -> list[dict[str, Any]]:
+    return _query_many([(sql, params)], ctx)[0]
 
 
 # Dữ liệu công khai ít đổi (mỗi lần ghi đều xóa bộ nhớ tạm), nên nhớ tạm kết quả để khỏi gọi Supabase mỗi lần xem trang.
@@ -105,29 +122,61 @@ def clear_cache() -> None:
     _cache.clear()
 
 
-def _load(key: tuple, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-    version = _version
+def _key(sql: str, params: dict[str, Any]) -> tuple:
+    return sql, tuple(sorted(params.items()))
+
+
+def _load(queries: Queries) -> None:
+    """Tải lại ở nền."""
     try:
-        found = _query(sql, params, PUBLIC_CONTEXT)
-        if version == _version:
-            if len(_cache) >= CACHE_MAX:
-                _cache.clear()
-            _cache[key] = (time.monotonic(), found)
-        return found
+        _load_now(queries)
     finally:
-        _refreshing.discard(key)
+        _refreshing.difference_update(_key(*q) for q in queries)
+
+
+def _load_now(queries: Queries) -> list[list[dict[str, Any]]]:
+    version = _version
+    found = _query_many(queries, PUBLIC_CONTEXT)
+    if version == _version:
+        if len(_cache) + len(queries) > CACHE_MAX:
+            _cache.clear()
+        for q, r in zip(queries, found):
+            _cache[_key(*q)] = (time.monotonic(), r)
+    return found
+
+
+def _public_many(*queries: tuple[str, dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    hits = [_cache.get(_key(*q)) for q in queries]
+    missing = [q for q, h in zip(queries, hits) if h is None]
+    fresh = iter(_load_now(missing) if missing else [])
+    old = [q for q, h in zip(queries, hits) if h and time.monotonic() - h[0] >= CACHE_SECONDS and _key(*q) not in _refreshing]
+    if old:
+        # Hết hạn: trả ngay bản cũ, tải bản mới ở nền cho lần xem sau.
+        _refreshing.update(_key(*q) for q in old)
+        _background.submit(_load, old)
+    return [copy.deepcopy(h[1] if h else next(fresh)) for h in hits]
 
 
 def _public(sql: str, params: Optional[dict[str, Any]] = None) -> list[dict[str, Any]]:
-    key = (sql, tuple(sorted((params or {}).items())))
-    hit = _cache.get(key)
-    if hit is None:
-        return copy.deepcopy(_load(key, sql, params or {}))
-    if time.monotonic() - hit[0] >= CACHE_SECONDS and key not in _refreshing:
-        # Hết hạn: trả ngay bản cũ, tải bản mới ở nền cho lần xem sau.
-        _refreshing.add(key)
-        _background.submit(_load, key, sql, params or {})
-    return copy.deepcopy(hit[1])
+    return _public_many((sql, params or {}))[0]
+
+
+def warm_up() -> None:
+    """Chạy nền lúc khởi động: mở sẵn kết nối và nạp dữ liệu trang chủ, để người vào đầu tiên không phải chờ."""
+    try:
+        for engine in (demo_engine, app_engine):   # mở một kết nối mất gần cả giây; trang nào cũng gọi vài API cùng lúc
+            opened = [engine.connect() for _ in range(3)]
+            for conn in opened:
+                conn.close()
+        categories()
+        vouchers()
+        malls()
+        everything = dict(q=None, category=None, store=None, min_price=None, max_price=None, min_rating=None, mall=False, sale=False, ids=None, page=1)
+        products(**{**everything, "sale": True}, sort="giam_gia", page_size=9)   # ba kệ hàng ở shop/app/page.tsx
+        products(**everything, sort="ban_chay", page_size=6)
+        products(**everything, sort="danh_gia", page_size=24)
+    except Exception:  # noqa: BLE001 — chỉ để chạy nhanh hơn; CSDL chưa sẵn sàng thì lần gọi thật sẽ báo lỗi
+        logging.getLogger("backend.shop").warning("Chưa nạp sẵn được dữ liệu", exc_info=True)
 
 
 @router.get("/categories")
@@ -210,34 +259,38 @@ def products(
 
 @router.get("/products/{product_id}")
 def product_detail(product_id: int) -> dict:
-    rows = _public(f"WITH {_STATS} SELECT {_PRODUCT_COLUMNS} {_PRODUCT_FROM} WHERE sp.id = %(id)s AND sp.trang_thai <> 'Bị khóa' AND c.trang_thai <> 'Bị khóa'", {"id": product_id})
+    one_item = {"id": product_id}
+    same_kind = "(SELECT id FROM demo.san_pham WHERE danh_muc_id = (SELECT danh_muc_id FROM demo.san_pham WHERE id = %(id)s))"
+    rows, stars, reviews, related = _public_many(
+        (
+            f"WITH {_stats('= %(id)s')} SELECT {_PRODUCT_COLUMNS}, sp.mo_ta, sp.hinh_anh {_PRODUCT_FROM}"
+            " WHERE sp.id = %(id)s AND sp.trang_thai <> 'Bị khóa' AND c.trang_thai <> 'Bị khóa'",
+            one_item,
+        ),
+        ("SELECT so_sao, COUNT(*) AS so_luong FROM demo.danh_gia WHERE san_pham_id = %(id)s GROUP BY so_sao", one_item),
+        # Chỉ trả mã khách đã che bớt, không trả tên hay thông tin liên hệ.
+        (
+            """
+            SELECT dg.id, dg.so_sao, dg.noi_dung, dg.co_hinh_anh, dg.ngay_danh_gia, dg.phan_hoi, dg.ngay_phan_hoi,
+                   left(dg.ma_kh, 2) || '****' || right(dg.ma_kh, 2) AS khach
+            FROM demo.danh_gia dg WHERE dg.san_pham_id = %(id)s
+            ORDER BY dg.ngay_danh_gia DESC, dg.id DESC LIMIT 20
+            """,
+            one_item,
+        ),
+        (
+            f"WITH {_stats('IN ' + same_kind)} SELECT {_PRODUCT_COLUMNS} {_PRODUCT_FROM}"
+            f" WHERE sp.id IN {same_kind} AND sp.id <> %(id)s AND sp.trang_thai = 'Đang bán' AND c.trang_thai = 'Hoạt động'"
+            " ORDER BY da_ban DESC, sp.id LIMIT 6",
+            one_item,
+        ),
+    )
     if not rows:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không tìm thấy sản phẩm")
     product = rows[0]
-    product.update(_public("SELECT mo_ta, hinh_anh FROM demo.san_pham WHERE id = %(id)s", {"id": product_id})[0])
-    product["phan_bo_sao"] = {
-        str(r["so_sao"]): r["so_luong"]
-        for r in _public(
-            "SELECT so_sao, COUNT(*) AS so_luong FROM demo.danh_gia WHERE san_pham_id = %(id)s GROUP BY so_sao",
-            {"id": product_id},
-        )
-    }
-    # Chỉ trả mã khách đã che bớt, không trả tên hay thông tin liên hệ.
-    product["danh_gia"] = _public(
-        """
-        SELECT dg.id, dg.so_sao, dg.noi_dung, dg.co_hinh_anh, dg.ngay_danh_gia, dg.phan_hoi, dg.ngay_phan_hoi,
-               left(dg.ma_kh, 2) || '****' || right(dg.ma_kh, 2) AS khach
-        FROM demo.danh_gia dg WHERE dg.san_pham_id = %(id)s
-        ORDER BY dg.ngay_danh_gia DESC, dg.id DESC LIMIT 20
-        """,
-        {"id": product_id},
-    )
-    product["lien_quan"] = _public(
-        f"WITH {_STATS} SELECT {_PRODUCT_COLUMNS} {_PRODUCT_FROM}"
-        " WHERE sp.danh_muc_id = %(dm)s AND sp.id <> %(id)s AND sp.trang_thai = 'Đang bán' AND c.trang_thai = 'Hoạt động'"
-        " ORDER BY da_ban DESC, sp.id LIMIT 6",
-        {"dm": product["danh_muc_id"], "id": product_id},
-    )
+    product["phan_bo_sao"] = {str(r["so_sao"]): r["so_luong"] for r in stars}
+    product["danh_gia"] = reviews
+    product["lien_quan"] = related
     return product
 
 
@@ -278,7 +331,7 @@ def malls() -> list[dict]:
 def store_detail(store_id: int) -> dict:
     rows = _public(
         f"""
-        WITH {_STATS}
+        WITH {_stats('IN (SELECT id FROM demo.san_pham WHERE cua_hang_id = %(id)s)')}
         SELECT c.id, c.ma_cua_hang, c.ten_cua_hang, c.tinh_thanh, c.loai, c.ngay_tham_gia, c.trang_thai, c.gioi_thieu, c.anh_dai_dien,
                COUNT(sp.id) FILTER (WHERE sp.trang_thai = 'Đang bán') AS so_san_pham,
                COALESCE(SUM(ban.da_ban), 0) AS da_ban,
@@ -305,8 +358,9 @@ def my_orders(user: UserContext = Depends(get_current_user)) -> list[dict]:
         return []   # tài khoản chưa từng mua hàng
     # Người bán cũng có thể mua hàng ở cửa hàng khác: luôn đọc với tư cách khách.
     ctx = {"role": "khach_hang", "cua_hang_id": "", "ma_kh": user.ma_kh}
-    orders = _query(
-        """
+    orders, items = _query_many(
+        [
+          ("""
         SELECT d.id, d.ma_don, d.ngay_dat, d.trang_thai, d.ly_do_huy, d.phuong_thuc_thanh_toan,
                d.tien_hang, d.giam_gia, d.phi_van_chuyen, d.tong_thanh_toan,
                c.id AS cua_hang_id, c.ten_cua_hang,
@@ -315,20 +369,16 @@ def my_orders(user: UserContext = Depends(get_current_user)) -> list[dict]:
         JOIN demo.cua_hang c ON c.id = d.cua_hang_id
         LEFT JOIN demo.van_chuyen vc ON vc.don_hang_id = d.id
         ORDER BY d.ngay_dat DESC LIMIT 100
-        """,
-        {},
-        ctx,
-    )
-    items = _query(
-        """
+        """, {}),
+          ("""
         SELECT ct.don_hang_id, ct.san_pham_id, sp.ten_san_pham, sp.hinh_anh[1] AS anh, ct.so_luong, ct.don_gia,
                ct.thanh_tien, dg.so_sao
         FROM demo.chi_tiet_don_hang ct
         JOIN demo.san_pham sp ON sp.id = ct.san_pham_id
         LEFT JOIN demo.danh_gia dg ON dg.don_hang_id = ct.don_hang_id AND dg.san_pham_id = ct.san_pham_id
         ORDER BY ct.id
-        """,
-        {},
+        """, {}),
+        ],
         ctx,
     )
     by_order: dict[Any, list[dict]] = {}

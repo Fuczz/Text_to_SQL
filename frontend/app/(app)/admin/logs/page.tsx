@@ -1,14 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { RequireRole } from "@/components/AppShell";
-import QueriesPerDay from "@/components/QueriesPerDay";
 import StatusBadge, { STATUS_LABEL } from "@/components/StatusBadge";
 import Stat from "@/components/StatTile";
 import { getAdminLogs } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { countPerDay, formatSeconds, median } from "@/lib/stats";
 import type { AskStatus, LogItem } from "@/lib/types";
+
+// Thư viện biểu đồ nặng (khoảng 140 KB nén): chỉ tải khi cần vẽ.
+const QueriesPerDay = dynamic(() => import("@/components/QueriesPerDay"), { ssr: false, loading: () => <div className="h-56" /> });
 
 const TIME = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 const NUM = new Intl.NumberFormat("vi-VN");

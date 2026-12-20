@@ -1,16 +1,19 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { RequireRole } from "@/components/AppShell";
 import Benchmark from "@/components/Benchmark";
-import QueriesPerDay from "@/components/QueriesPerDay";
 import StatTile from "@/components/StatTile";
 import StatusBadge, { STATUS_LABEL } from "@/components/StatusBadge";
 import { getAdminLogs } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { countPerDay, formatPercent, formatSeconds, median, percentile } from "@/lib/stats";
 import type { AskStatus, LogItem } from "@/lib/types";
+
+// Thư viện biểu đồ nặng (khoảng 140 KB nén): chỉ tải khi cần vẽ.
+const QueriesPerDay = dynamic(() => import("@/components/QueriesPerDay"), { ssr: false, loading: () => <div className="h-56" /> });
 
 const NUM = new Intl.NumberFormat("vi-VN");
 const STATUSES: AskStatus[] = ["ok", "needs_clarification", "blocked", "error"];

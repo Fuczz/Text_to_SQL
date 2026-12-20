@@ -6,12 +6,13 @@
 from __future__ import annotations
 
 import datetime as dt
+import time
 import uuid
 from decimal import Decimal
 from typing import Any
 
 import psycopg
-from sqlalchemy import create_engine
+from sqlalchemy import Connection, Engine, create_engine, event, exc, text
 
 from ai.types import UserContext
 from backend.app.config import settings
@@ -29,12 +30,54 @@ def _sqlalchemy_url(url: str) -> str:
 # prepare_threshold=None: tắt prepared statement để chạy được qua connection pooler của Supabase.
 _connect_args = {"prepare_threshold": None}
 
-app_engine = create_engine(
-    _sqlalchemy_url(settings.app_database_url), pool_pre_ping=True, connect_args=_connect_args
-)
-demo_engine = create_engine(
-    _sqlalchemy_url(settings.demo_database_url), pool_pre_ping=True, pool_size=5, connect_args=_connect_args
-)
+IDLE_CHECK_SECONDS = 30
+
+
+def _make_engine(url: str) -> Engine:
+    """Mỗi lượt đi về Supabase tốn hơn 100 ms, nên chỉ thăm dò kết nối đã nằm không lâu (thay cho pool_pre_ping,
+    vốn thăm dò mọi lần mượn). LIFO để luôn mượn lại kết nối vừa dùng."""
+    engine = create_engine(_sqlalchemy_url(url), pool_size=5, pool_use_lifo=True, connect_args=_connect_args)
+
+    @event.listens_for(engine, "connect")
+    @event.listens_for(engine, "checkin")
+    def used(_conn: Any, record: Any) -> None:
+        record.info["dung_luc"] = time.monotonic()
+
+    @event.listens_for(engine, "checkout")
+    def check_idle(conn: Any, record: Any, _proxy: Any) -> None:
+        if time.monotonic() - record.info.get("dung_luc", 0.0) < IDLE_CHECK_SECONDS:
+            return
+        try:
+            engine.dialect.do_ping(conn)
+        except psycopg.Error as e:
+            raise exc.InvalidatePoolError() from e   # pool bỏ các kết nối cũ rồi tự mở kết nối mới
+
+    return engine
+
+
+app_engine = _make_engine(settings.app_database_url)
+demo_engine = _make_engine(settings.demo_database_url)
+
+
+def quick(engine: Engine) -> Connection:
+    """Kết nối không mở giao dịch: bớt hai lượt đi về (BEGIN, ROLLBACK). Dùng cho đường chỉ đọc hoặc MỘT câu ghi đơn lẻ.
+    Nhiều câu ghi phải cùng thành công thì vẫn dùng engine.begin()."""
+    return engine.execution_options(isolation_level="AUTOCOMMIT").connect()
+
+
+def many(conn: Connection, *queries: tuple[str, dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Gửi nhiều câu SELECT trong một lượt đi về (pipeline của psycopg). Tham số viết kiểu :ten như text()."""
+    raw = conn.connection.driver_connection
+    cursors = []
+    with raw.pipeline():
+        for sql, params in queries:
+            cursors.append(raw.execute(str(text(sql).compile(dialect=conn.dialect)), params))
+    return [records(c) for c in cursors]
+
+
+def records(cur: Any) -> list[dict[str, Any]]:
+    names = [d.name for d in (cur.description or [])]
+    return [{n: _json_value(v) for n, v in zip(names, row)} for row in cur.fetchall()]
 
 
 class QueryError(Exception):
@@ -73,19 +116,21 @@ def run_readonly(sql: str, user: UserContext, max_rows: int) -> tuple[list[dict]
     try:
         cur = raw.cursor()
         try:
-            cur.execute("SET TRANSACTION READ ONLY")
-            cur.execute(
-                "SELECT set_config('statement_timeout', %s, true),"
-                " set_config('app.role', %s, true),"
-                " set_config('app.cua_hang_id', %s, true),"
-                " set_config('app.ma_kh', %s, true)",
-                (
-                    str(settings.statement_timeout_ms),
-                    user.role,
-                    "" if user.cua_hang_id is None else str(user.cua_hang_id),
-                    user.ma_kh or "",
-                ),
-            )
+            # Gửi chung một lượt; khối này xong (không lỗi) thì SQL của AI mới được chạy.
+            with raw.driver_connection.pipeline():
+                cur.execute("SET TRANSACTION READ ONLY")
+                cur.execute(
+                    "SELECT set_config('statement_timeout', %s, true),"
+                    " set_config('app.role', %s, true),"
+                    " set_config('app.cua_hang_id', %s, true),"
+                    " set_config('app.ma_kh', %s, true)",
+                    (
+                        str(settings.statement_timeout_ms),
+                        user.role,
+                        "" if user.cua_hang_id is None else str(user.cua_hang_id),
+                        user.ma_kh or "",
+                    ),
+                )
             # Không truyền tham số → psycopg không diễn giải ký tự % trong SQL của AI.
             cur.execute(sql)
             fetched = cur.fetchmany(max_rows + 1)

@@ -193,6 +193,16 @@ Test phân quyền và mua bán: `backend/tests/test_market.py`, `test_operation
 
 Vai trò `quan_ly` chỉ mở được `/` và `/bao-cao`; API cũng chặn các phần còn lại.
 
+Giao diện kính lỏng: nền ở `admin/components/Backdrop.tsx`, khúc xạ ở `Lens.tsx`, hiệu ứng trong `globals.css`. Hiệu ứng theo cài đặt giảm chuyển động của máy; bật tắt ở menu tài khoản.
+
+## Tốc độ
+
+Mỗi lượt đi về Supabase (Tokyo) mất khoảng 110 ms, còn truy vấn thường chỉ vài chục ms. Vì vậy khi viết API mới:
+
+- Đường chỉ đọc dùng `quick(app_engine)`, nhiều câu SELECT thì gộp bằng `many(...)` (`backend/app/db.py`) để đi một lượt. Nhiều câu ghi vẫn dùng `app_engine.begin()`.
+- Hồ sơ người dùng được nhớ 15 giây cho lượt GET; lượt ghi luôn đọc mới. API nào sửa `role`, `cua_hang_id` hoặc khóa tài khoản phải gọi `forget_profiles()`.
+- Web giữ kết quả `useLoad` trong bộ nhớ của tab (`lib/keep.ts`) và xóa sau mỗi thao tác ghi. Số tiền sắp trả và form sửa dùng `{ fresh: true }`.
+
 ### Trợ lý số liệu
 
 Nút "Hỏi số liệu" có ở `/kenh-nguoi-ban` (`shop/components/Assistant.tsx`) và web quản trị (`admin/components/Assistant.tsx`), gọi cùng `POST /ask` với web trợ lý.

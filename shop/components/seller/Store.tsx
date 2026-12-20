@@ -66,7 +66,7 @@ function StoreForm({ s, reload }: { s: StoreSettings; reload: () => void }) {
 }
 
 export default function StoreTab() {
-  const { data, error, retry } = useLoad("store-settings", getStoreSettings);
+  const { data, error, retry } = useLoad("store-settings", getStoreSettings, { fresh: true });
   if (error) return <Failed message={error.message} onRetry={retry} />;
   if (!data) return <div className="skeleton h-96 max-w-2xl" />;
   return <StoreForm s={data} reload={retry} />;

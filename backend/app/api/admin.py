@@ -21,8 +21,8 @@ from backend.app.api.market import (
     DEFAULT_SETTINGS, NOW, Ten, cancel, decide_return, deliver, err, forget_config, load_settings, lock_order, one, rows,
 )
 from backend.app.api.shop import clear_cache
-from backend.app.auth import require_admin
-from backend.app.db import app_engine
+from backend.app.auth import forget_profiles, require_admin
+from backend.app.db import app_engine, many, quick
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 Page = Annotated[int, Query(ge=1, le=5000)]
@@ -43,7 +43,7 @@ class LockIn(BaseModel):
 @router.get("/todo")
 def todo(_: UserContext = Depends(require_admin)) -> dict:
     """Việc đang chờ và sức khỏe trợ lý, cho trang Tổng quan."""
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return one(
             conn,
             f"""
@@ -75,7 +75,7 @@ def orders(
     page: Page = 1,
     _: UserContext = Depends(require_admin),
 ) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             f"""
@@ -96,7 +96,7 @@ def orders(
 
 @router.get("/orders/{order_id}")
 def order(order_id: int, _: UserContext = Depends(require_admin)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return ops.order_detail(conn, order_id, None)
 
 
@@ -124,7 +124,7 @@ def act_on_order(order_id: int, body: AdminOrderIn, admin: UserContext = Depends
 
 @router.get("/returns")
 def returns(trang_thai: ops.RETURN_STATUS = "", page: Page = 1, _: UserContext = Depends(require_admin)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return ops.list_returns(conn, None, trang_thai, page)
 
 
@@ -148,7 +148,7 @@ def products(
     page: Page = 1,
     _: UserContext = Depends(require_admin),
 ) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             """
@@ -195,7 +195,7 @@ def store_list(
     page: Page = 1,
     _: UserContext = Depends(require_admin),
 ) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             f"""
@@ -275,7 +275,7 @@ def customers(
     _: UserContext = Depends(require_admin),
 ) -> dict:
     order_by = {"chi_tieu": "chi_tieu DESC", "so_don": "so_don DESC", "moi": "k.ngay_dang_ky DESC"}[sap_xep]
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             f"""
@@ -295,7 +295,7 @@ def customers(
 
 @router.get("/categories")
 def categories(_: UserContext = Depends(require_admin)) -> list[dict]:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return rows(
             conn,
             "SELECT dm.id, dm.ten_danh_muc, dm.danh_muc_cha_id, count(sp.id) AS so_san_pham FROM demo.danh_muc dm"
@@ -365,7 +365,7 @@ def delete_category(category_id: int, admin: UserContext = Depends(require_admin
 @router.get("/vouchers")
 def vouchers(q: str = Query("", max_length=40), tinh_trang: ops.VOUCHER_STATE = "", cua_san: bool = False, page: Page = 1,
              _: UserContext = Depends(require_admin)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return ops.list_vouchers(conn, None, q, tinh_trang, page, platform_only=cua_san)
 
 
@@ -407,7 +407,7 @@ def reviews(
     page: Page = 1,
     _: UserContext = Depends(require_admin),
 ) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             """
@@ -449,7 +449,7 @@ def report(
     span: tuple[dt.date, dt.date] = Depends(ops.date_range), _: UserContext = Depends(require_manager)
 ) -> dict:
     """Quản lý sàn cũng xem được: chỉ có số liệu tổng hợp, không có thông tin khách."""
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return ops.report(conn, None, span)
 
 
@@ -463,12 +463,13 @@ def lock_user(user_id: uuid.UUID, body: LockIn, admin: UserContext = Depends(req
         if u is None:
             raise err(status.HTTP_404_NOT_FOUND, "Không tìm thấy tài khoản")
         ops.log(conn, admin.user_id, "Khóa tài khoản" if body.khoa else "Mở khóa tài khoản", u["email"], body.ly_do)
+    forget_profiles()
     return {"status": "ok"}
 
 
 @router.get("/audit")
 def audit(q: str = Query("", max_length=80), page: Page = 1, _: UserContext = Depends(require_admin)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             """
@@ -496,7 +497,7 @@ SETTING_NAME = {"mien_phi_giao_tu": "Miễn phí giao từ", "phi_giao_cung_tinh
 
 @router.get("/settings")
 def get_settings(_: UserContext = Depends(require_admin)) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         return {"gia_tri": load_settings(conn), "mac_dinh": DEFAULT_SETTINGS}
 
 
@@ -524,10 +525,9 @@ LAST_RATING = "LEFT JOIN LATERAL (SELECT f.rating, f.comment FROM app.feedback f
 @router.get("/ai/overview")
 def ai_overview(ngay: int = Query(30, ge=1, le=365), _: UserContext = Depends(require_admin)) -> dict:
     since = "l.created_at >= now() - make_interval(days => :n)"
-    with app_engine.connect() as conn:
-        return {
-            "tong": one(
-                conn,
+    with quick(app_engine) as conn:
+        queries = {
+            "tong": (
                 f"""
                 SELECT count(*) AS so_cau, count(*) FILTER (WHERE l.status = 'ok') AS ok, count(*) FILTER (WHERE l.status = 'error') AS loi,
                        count(*) FILTER (WHERE l.status = 'blocked') AS chan, count(*) FILTER (WHERE l.status = 'needs_clarification') AS hoi_lai,
@@ -537,32 +537,31 @@ def ai_overview(ngay: int = Query(30, ge=1, le=365), _: UserContext = Depends(re
                        count(DISTINCT l.user_id) AS so_nguoi
                 FROM app.query_logs l {LAST_RATING} WHERE {since}
                 """,
-                n=ngay,
+                {"n": ngay},
             ),
-            "theo_ngay": rows(
-                conn,
+            "theo_ngay": (
                 f"""
                 SELECT to_char(g, 'YYYY-MM-DD') AS moc, count(l.id) AS so_cau, count(l.id) FILTER (WHERE l.status = 'error') AS loi
                 FROM generate_series({NOW}::date - CAST(:n AS int) + 1, {NOW}::date, interval '1 day') g
                 LEFT JOIN app.query_logs l ON (l.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = g::date
                 GROUP BY g ORDER BY g
                 """,
-                n=ngay,
+                {"n": ngay},
             ),
-            "theo_vai_tro": rows(
-                conn,
+            "theo_vai_tro": (
                 f"SELECT p.role AS ten, count(*) AS so_cau FROM app.query_logs l JOIN app.profiles p ON p.user_id = l.user_id"
                 f" WHERE {since} GROUP BY 1 ORDER BY 2 DESC",
-                n=ngay,
+                {"n": ngay},
             ),
-            "theo_model": rows(
-                conn,
+            "theo_model": (
                 f"SELECT coalesce(l.model, 'Không ghi') AS ten, count(*) AS so_cau, count(*) FILTER (WHERE l.status = 'ok') AS ok,"
                 f" percentile_cont(0.5) WITHIN GROUP (ORDER BY l.latency_ms) AS tre_giua, coalesce(sum(l.tokens), 0) AS tokens"
                 f" FROM app.query_logs l WHERE {since} GROUP BY 1 ORDER BY 2 DESC",
-                n=ngay,
+                {"n": ngay},
             ),
         }
+        found = dict(zip(queries, many(conn, *queries.values())))
+    return {**found, "tong": found["tong"][0]}
 
 
 @router.get("/ai/logs")
@@ -573,7 +572,7 @@ def ai_logs(
     page: Page = 1,
     _: UserContext = Depends(require_admin),
 ) -> dict:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         found = rows(
             conn,
             f"""

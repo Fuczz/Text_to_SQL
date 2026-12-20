@@ -7,21 +7,33 @@ Xem tài liệu API tự sinh tại http://localhost:8000/docs
 from __future__ import annotations
 
 import logging
+import threading
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from backend.app.api.admin import router as admin_router
 from backend.app.api.manage import router as manage_router
 from backend.app.api.market import router as market_router
 from backend.app.api.routes import router
 from backend.app.api.seller import router as seller_router
-from backend.app.api.shop import router as shop_router
+from backend.app.api.shop import router as shop_router, warm_up
 from backend.app.config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-app = FastAPI(title="Trợ lý Text-to-SQL an toàn", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Trợ lý Text-to-SQL an toàn", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 app.add_middleware(
     CORSMiddleware,
@@ -29,6 +41,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    max_age=7200,   # trình duyệt nhớ kết quả hỏi quyền CORS 2 giờ, khỏi hỏi lại trước mỗi lượt gọi
 )
 
 app.include_router(router)

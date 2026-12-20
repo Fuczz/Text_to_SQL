@@ -1,11 +1,14 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useId, useState, type CSSProperties, type FormEvent } from "react";
-import ResultChart from "@/components/ResultChart";
 import ResultTable from "@/components/ResultTable";
 import { sendFeedback } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import type { AskResponse } from "@/lib/types";
+
+// Thư viện biểu đồ nặng (khoảng 140 KB nén): chỉ tải khi cần vẽ.
+const ResultChart = dynamic(() => import("@/components/ResultChart"), { ssr: false, loading: () => <div className="h-72" /> });
 
 const STATUS_STYLE: Record<AskResponse["status"], string> = {
   ok: "",
