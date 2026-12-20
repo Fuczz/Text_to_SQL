@@ -6,6 +6,7 @@ import BoardBuilder from "@/components/BoardBuilder";
 import Page, { SMALL_BUTTON } from "@/components/Page";
 import ReportCard from "@/components/ReportCard";
 import ResultView from "@/components/ResultView";
+import TelegramCard from "@/components/TelegramCard";
 import { getPins, orderPins, removePin, runPin } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import type { Pin, ResultData } from "@/lib/types";
@@ -119,6 +120,7 @@ export default function BoardPage() {
         ))}
       </div>
       {!!pins?.length && <ReportCard />}
+      {pins && <TelegramCard />}
     </Page>
   );
 }

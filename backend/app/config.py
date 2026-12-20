@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from dotenv import load_dotenv
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -40,6 +41,11 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = ""
     assistant_url: str = "http://localhost:3000"    # link trong email
+
+    # Bot Telegram; để trống = không chạy
+    telegram_bot_token: str = ""
+    # Địa chỉ công khai của backend. Có thì bot nhận tin qua webhook. Render tự đặt RENDER_EXTERNAL_URL.
+    public_url: str = Field(default="", validation_alias=AliasChoices("PUBLIC_URL", "RENDER_EXTERNAL_URL"))
 
     @property
     def cors_origin_list(self) -> list[str]:

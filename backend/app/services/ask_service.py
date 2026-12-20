@@ -179,9 +179,9 @@ def _why(question: str, user: UserContext, history: list[Turn], conversation_id:
 
 
 def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
-        conversation_id: Optional[str] = None, on_step: Step = lambda _name: None) -> AskResponse:
+        conversation_id: Optional[str] = None, on_step: Step = lambda _name: None, use_grant: bool = True) -> AskResponse:
     """on_step nhận tên bước đang làm: viet_sql, kiem_duyet, chay, sua_loi, doc_ket_qua; câu "vì sao" là lap_ke_hoach,
-    phan_tich; câu dự báo là du_bao."""
+    phan_tich; câu dự báo là du_bao. use_grant=False: bỏ qua lượt duyệt, khi câu trả lời đi ra ngoài web."""
     answer = _predict(question, user, conversation_id, on_step) or _why(question, user, history or [], conversation_id, on_step)
     if answer is not None:
         return answer
@@ -219,7 +219,7 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
         on_step("kiem_duyet")
         try:
             on_step("chay")
-            outcome = runner.run(sql, user)
+            outcome = runner.run(sql, user, use_grant=use_grant)
             break
         except runner.NeedsApproval as exc:
             blocked_reason = exc.reason

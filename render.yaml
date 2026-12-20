@@ -25,6 +25,10 @@ services:
         sync: false
       - key: CORS_ORIGINS     # địa chỉ ba web, cách nhau bằng dấu phẩy, không có dấu / ở cuối
         sync: false
+      - key: ASSISTANT_URL    # địa chỉ web trợ lý, dùng cho link trong email
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN   # bỏ trống nếu chưa có bot
+        sync: false
       - key: LLM_TIMEOUT_SECONDS
         value: "30"
       - key: STATEMENT_TIMEOUT_MS

@@ -20,6 +20,7 @@ from backend.app.api.manage import router as manage_router
 from backend.app.api.market import router as market_router
 from backend.app.api.routes import router
 from backend.app.api.seller import router as seller_router
+from backend.app.api import telegram
 from backend.app.api.shop import router as shop_router, warm_up
 from backend.app.config import settings
 from backend.app.services import reports
@@ -34,6 +35,7 @@ async def lifespan(_: FastAPI):
     threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
     stop = threading.Event()
     reports.start(stop)
+    telegram.start(stop)
     yield
     stop.set()
 
@@ -58,3 +60,4 @@ app.include_router(market_router)
 app.include_router(manage_router)
 app.include_router(seller_router)
 app.include_router(admin_router)
+app.include_router(telegram.router)

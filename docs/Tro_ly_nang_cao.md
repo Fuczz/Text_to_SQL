@@ -18,6 +18,7 @@ Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_emai
 | `POST /analysis` | admin, quản lý, người bán | Phân tích nguyên nhân với chỉ số và hai kỳ chọn sẵn, không gọi AI |
 | `POST /check` | mọi người | Kiểm tra chéo một câu đã có kết quả (`query_id`), tính vào hạn mức câu hỏi trong ngày |
 | `POST /boards/draft` | mọi người | Dựng bản nháp nhiều ô từ một câu mô tả; ghim từng ô qua `/pins` như cũ |
+| `GET /telegram`, `POST/DELETE /telegram/link` | mọi người | Xem, nối, ngắt bot Telegram |
 | `GET/PUT /reports`, `GET /reports/preview`, `POST /reports/test` | mọi người | Báo cáo qua email cho ô đã ghim |
 | `GET/POST /approvals`, `/{id}/decide`, `/{id}/run` | quản lý xin, admin duyệt | Truy vấn dữ liệu nhạy cảm |
 | `PUT /semantic-layer`, `/versions`, `/versions/{id}/restore`, `/suggest` | admin | Sửa, quay lại bản cũ, nhờ AI viết mô tả |
@@ -87,6 +88,16 @@ Mỗi lần tốn 1 đến 2 lượt gọi AI nên chỉ chạy khi bấm. Trùn
 ## Giọng nói
 
 Dùng Web Speech API của trình duyệt, không qua backend. Micro cần `https` hoặc `localhost`, chạy tốt nhất trên Chrome và Edge; trình duyệt gửi âm thanh tới dịch vụ của Google hoặc Microsoft để nhận chữ. Chữ nghe được nằm trong ô câu hỏi để người dùng xem lại rồi mới gửi. Nút "Nghe đọc" chỉ hiện khi máy có giọng tiếng Việt.
+
+## Bot Telegram
+
+Cần migration 007 và `TELEGRAM_BOT_TOKEN`; thiếu token thì bot không chạy, các phần khác không đổi. Code ở `backend/app/api/telegram.py`.
+
+- **Nối tài khoản:** nút ở trang Bảng của tôi tạo liên kết `t.me/<bot>?start=<mã>`. Mã dùng một lần, hết hạn sau 10 phút, CSDL chỉ giữ bản băm. Một cuộc trò chuyện chỉ nối với một tài khoản.
+- **Quyền:** mỗi tin nhắn đọc lại vai trò và trạng thái khóa, tính vào hạn mức trong ngày, qua đủ Guard, RLS và che dữ liệu.
+- **Không gửi dữ liệu phải xin duyệt**, kể cả khi đã được duyệt: người dùng mở web để xem.
+- Chỉ trả lời trong trò chuyện riêng, không trả lời trong nhóm.
+- **Nhận tin:** có `PUBLIC_URL` (Render tự đặt `RENDER_EXTERNAL_URL`) thì dùng webhook có mã bí mật ở header; không có thì backend tự hỏi Telegram.
 
 ## Báo cáo qua email
 

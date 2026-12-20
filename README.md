@@ -15,6 +15,7 @@ Dữ liệu mẫu là sàn thương mại điện tử **Chợ Mây**: 892 sản
 - **Dự báo:** "dự báo doanh thu 3 tháng tới", kèm khoảng dao động và sai số khi thử lại trên số liệu cũ.
 - **Kiểm tra chéo:** bấm một nút để AI viết lại câu truy vấn từ đầu rồi so hai kết quả.
 - **Tạo bảng bằng một câu:** tả điều cần theo dõi, AI dựng sẵn các ô để chọn và ghim.
+- **Bot Telegram:** nối tài khoản bằng liên kết dùng một lần, hỏi bằng tin nhắn, quyền như trên web.
 - **Giọng nói:** hỏi bằng micro, nghe đọc kết luận (tùy trình duyệt).
 - **Phân tích:** biểu đồ, nhận xét số liệu, phát hiện điểm bất thường, tải CSV/Excel, ghim lên bảng riêng, nhận báo cáo qua email.
 - **An toàn:** phân quyền theo bốn vai trò, che thông tin cá nhân, chặn truy vấn tốn kém, dữ liệu nhạy cảm phải được admin duyệt.

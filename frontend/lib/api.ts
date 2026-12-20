@@ -160,6 +160,10 @@ export const saveReports = (body: Pick<ReportSettings, "weekly_day" | "alerts" |
 export const previewReport = () => request<{ subject: string; html: string }>("/reports/preview");
 export const sendTestReport = () => write("POST", "/reports/test");
 
+export const getTelegram = () => request<{ ready: boolean; linked: boolean }>("/telegram");
+export const linkTelegram = () => write<{ url: string; minutes: number }>("POST", "/telegram/link");
+export const unlinkTelegram = () => write("DELETE", "/telegram/link");
+
 export const getApprovals = () => request<Approval[]>("/approvals");
 export const requestApproval = (query_id: string, reason: string) => write("POST", "/approvals", { query_id, reason });
 export const decideApproval = (id: string, body: { approve: boolean; show_pii: boolean; note: string }) =>

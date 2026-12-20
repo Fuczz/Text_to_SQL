@@ -30,6 +30,7 @@ admin/next-env.d.ts
 eval/results/
 
 # Khác
+.vercel/
 .DS_Store
 .idea/
 .vscode/

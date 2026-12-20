@@ -2,34 +2,43 @@
 
 Backend đặt trên Render, ba web đặt trên Vercel, CSDL vẫn là Supabase. Làm đúng thứ tự dưới đây.
 
+Chọn một tên ngắn dùng chung, ví dụ `nhom28`. Ba web sẽ có địa chỉ `nhom28-tro-ly`, `nhom28-cho-may`, `nhom28-quan-tri` (đuôi `.vercel.app`).
+
 ## 1. Chuẩn bị CSDL
 
-1. Mở Supabase → SQL Editor, chạy `005_tro_ly_nang_cao.sql` rồi `006_bao_cao_email.sql` trong `supabase/migrations/` (Người 2 xem lại trước). Chạy lại nhiều lần không sao.
-2. Chưa chạy 005 thì **đừng** đưa backend mới lên: trợ lý vẫn trả lời được nhưng không ghi được nhật ký, nên góp ý, xuất file, ghim và xin duyệt đều hỏng, và giới hạn số câu hỏi mỗi ngày không còn tác dụng.
+Supabase → SQL Editor, chạy lần lượt các file còn thiếu trong `supabase/migrations/` (tới `007_bot_telegram.sql`; Người 2 xem lại trước). Chạy lại nhiều lần không sao. Đưa backend mới lên **sau** khi chạy xong.
 
-## 2. Backend trên Render
+## 2. Bot Telegram (bỏ qua được)
 
-1. Render → **New → Blueprint** → chọn repo GitHub. Render đọc `render.yaml`.
-2. Điền các biến Render hỏi, lấy từ `.env` ở máy. Hai chuỗi kết nối dùng loại **Session pooler** của Supabase. `CORS_ORIGINS` tạm điền `http://localhost:3000`.
-3. Deploy xong, mở `https://<tên>.onrender.com/health?db=true`, phải thấy `{"status":"ok"}`.
+1. Trong Telegram nhắn [@BotFather](https://t.me/BotFather), gõ `/newbot`, đặt tên, nhận token.
+2. Điền vào `.env`: `TELEGRAM_BOT_TOKEN=...`. Ai có token là điều khiển được bot: không gửi vào nhóm chat, không đưa lên GitHub.
+3. Bản ở máy và bản trên mạng không dùng chung một bot được. Bot đã chạy trên mạng thì bản ở máy tự nhường, không nhận tin.
 
-## 3. Ba web trên Vercel
+## 3. Backend trên Render
 
-Tạo **ba project** từ cùng một repo, mỗi project chọn **Root Directory** khác nhau:
+1. Ở máy: `python scripts/deploy_web.py env --ten nhom28`. Lệnh này tạo `.env.render` từ `.env`.
+2. Render → **New → Web Service** → **Public Git Repository**, dán địa chỉ repo. Chọn nhánh, Runtime **Docker**, Region **Singapore**, gói **Free**, Health Check Path `/health`.
+3. Phần Environment Variables chọn **Add from .env**, dán nội dung `.env.render`. Xong thì **xóa file đó**.
+4. Deploy xong, mở `https://<tên>.onrender.com/health?db=true`, phải thấy `{"status":"ok"}`.
 
-| Project | Root Directory | Biến môi trường |
-| --- | --- | --- |
-| Trợ lý | `frontend` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SHOP_URL`, `NEXT_PUBLIC_USE_MOCK=false` |
-| Chợ Mây | `shop` | như trong `shop/.env.local.example` |
-| Quản trị | `admin` | như trong `admin/.env.local.example` |
+Chủ repo có thể dùng **New → Blueprint** thay cho bước 2 và 3; Render đọc `render.yaml` rồi hỏi từng biến.
 
-`NEXT_PUBLIC_API_URL` là địa chỉ Render ở bước 2. Các biến này nằm trong mã chạy ở trình duyệt, nên **chỉ** điền khóa `anon`, không bao giờ điền `service_role` hay key AI. Đổi biến thì phải deploy lại.
+## 4. Ba web trên Vercel
 
-## 4. Nối lại với nhau
+```powershell
+npx vercel login
+```
 
-1. Render: sửa `CORS_ORIGINS` thành địa chỉ ba web Vercel, cách nhau bằng dấu phẩy, không có dấu `/` ở cuối.
-2. Supabase → Authentication → URL Configuration: thêm ba địa chỉ đó.
-3. GitHub → Settings → Secrets → Actions: tạo `BACKEND_URL` để workflow giữ Supabase không bị tạm dừng.
+```powershell
+python scripts/deploy_web.py web --ten nhom28 --api https://<tên>.onrender.com
+```
+
+Lệnh chỉ gửi lên Vercel địa chỉ Supabase và khóa `anon` (khóa công khai), không gửi gì từ `.env`. Sửa code thì chạy lại lệnh này. Nếu tên đã có người dùng, chọn tên khác rồi sửa `CORS_ORIGINS` và `ASSISTANT_URL` trên Render.
+
+Sau đó:
+
+1. Supabase → Authentication → URL Configuration: thêm ba địa chỉ web vào Redirect URLs.
+2. GitHub → Settings → Secrets → Actions: tạo `BACKEND_URL` để workflow giữ Supabase không bị tạm dừng.
 
 ## 5. Kiểm tra trước khi đưa cho người khác dùng
 
@@ -40,5 +49,8 @@ Tạo **ba project** từ cùng một repo, mỗi project chọn **Root Director
 
 ## Giới hạn cần biết
 
-- Gói miễn phí của Render ngủ khi không ai dùng. Trước giờ bảo vệ, mở web trước vài phút.
+- Web trên mạng dùng chung CSDL Supabase với bản ở máy: đặt hàng, sửa giá ở bản nào cũng là dữ liệu thật của cả hai.
+- Ai có địa chỉ web cũng tự đăng ký được tài khoản khách hàng và hỏi trợ lý, tốn lượt gọi AI chung của nhóm. Chỉnh hạn mức mỗi ngày trong trang quản trị.
+- Tài khoản mẫu có mật khẩu dễ đoán thì phải đổi trước khi đưa lên, nhất là tài khoản admin.
+- Gói miễn phí của Render ngủ khi không ai dùng. Trước giờ bảo vệ, mở web trước vài phút. Lúc ngủ, tin nhắn Telegram đầu tiên được trả lời chậm và báo cáo qua email không gửi đúng giờ.
 - Bộ nhớ đệm nằm trong tiến trình backend. Chạy từ hai máy trở lên thì sau khi sửa Semantic Layer hay nhận câu mẫu, máy kia phải khởi động lại mới thấy.

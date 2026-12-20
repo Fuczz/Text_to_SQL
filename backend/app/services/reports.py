@@ -60,7 +60,7 @@ def collect(user: UserContext) -> list[dict[str, Any]]:
     return found
 
 
-def _cell(value: Any) -> str:
+def cell(value: Any) -> str:
     if value is None:
         return "–"
     if isinstance(value, bool):
@@ -76,7 +76,7 @@ def _table(data: dict[str, Any]) -> str:
     sides = ["right" if c["type"] == "numeric" else "left" for c in data["columns"]]
     head = "".join(f'<th style="{style}{s}">{escape(c["name"])}</th>' for c, s in zip(data["columns"], sides))
     body = "".join(
-        "<tr>" + "".join(f'<td style="{style}{s}">{escape(_cell(v))}</td>' for v, s in zip(row, sides)) + "</tr>"
+        "<tr>" + "".join(f'<td style="{style}{s}">{escape(cell(v))}</td>' for v, s in zip(row, sides)) + "</tr>"
         for row in data["rows"][:MAX_ROWS])
     more = len(data["rows"]) - MAX_ROWS
     note = f'<p style="margin:6px 0 0;color:#5b6b73;font-size:13px">Còn {more} dòng nữa, xem trên web.</p>' if more > 0 else ""
