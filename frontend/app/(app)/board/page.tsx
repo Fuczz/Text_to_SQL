@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import BoardBuilder from "@/components/BoardBuilder";
 import Page, { SMALL_BUTTON } from "@/components/Page";
 import ReportCard from "@/components/ReportCard";
 import ResultView from "@/components/ResultView";
@@ -95,9 +96,10 @@ export default function BoardPage() {
       retry={reload}
       loading={!pins}
     >
+      {pins && <BoardBuilder pinned={pins.length} onPinned={reload} />}
       {pins?.length === 0 && (
         <div className="frost rise rounded-3xl px-5 py-8 text-center">
-          <p className="text-muted">Chưa ghim ô nào. Hỏi một câu rồi bấm “Ghim lên bảng của tôi” dưới câu trả lời.</p>
+          <p className="text-muted">Chưa ghim ô nào. Tả bảng bạn cần ở trên, hoặc hỏi một câu rồi bấm “Ghim lên bảng của tôi” dưới câu trả lời.</p>
           <Link href="/chat" className="btn btn-primary mt-4 inline-block rounded-full px-5 py-2.5 font-semibold">
             Đi hỏi
           </Link>

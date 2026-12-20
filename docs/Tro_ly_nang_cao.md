@@ -16,6 +16,8 @@ Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_emai
 | `GET/POST/DELETE /favorites` | mọi người | Câu đã lưu và câu hay hỏi |
 | `GET/POST/DELETE /pins`, `POST /pins/{id}/run`, `PUT /pins/order` | mọi người | Bảng của tôi |
 | `POST /analysis` | admin, quản lý, người bán | Phân tích nguyên nhân với chỉ số và hai kỳ chọn sẵn, không gọi AI |
+| `POST /check` | mọi người | Kiểm tra chéo một câu đã có kết quả (`query_id`), tính vào hạn mức câu hỏi trong ngày |
+| `POST /boards/draft` | mọi người | Dựng bản nháp nhiều ô từ một câu mô tả; ghim từng ô qua `/pins` như cũ |
 | `GET/PUT /reports`, `GET /reports/preview`, `POST /reports/test` | mọi người | Báo cáo qua email cho ô đã ghim |
 | `GET/POST /approvals`, `/{id}/decide`, `/{id}/run` | quản lý xin, admin duyệt | Truy vấn dữ liệu nhạy cảm |
 | `PUT /semantic-layer`, `/versions`, `/versions/{id}/restore`, `/suggest` | admin | Sửa, quay lại bản cũ, nhờ AI viết mô tả |
@@ -52,6 +54,39 @@ Cách tính:
 - **Kỳ chưa hết**: so cùng số ngày đầu của hai kỳ. Quản lý chỉ xem được số theo tháng nên phải chọn kỳ đã trọn tháng.
 
 Giới hạn: chỉ ra thay đổi nằm ở đâu, không chứng minh lý do phía sau. Chưa lọc riêng được theo danh mục hay sản phẩm. Độ lệch chuẩn coi các đơn độc lập với nhau; riêng doanh thu của quản lý phải ước lượng vì không đọc được từng đơn, nên hai vai trò có thể đánh dấu nhóm khác nhau.
+
+## Dự báo
+
+Câu "Dự báo doanh thu 3 tháng tới" không gọi AI. `/ask` và `/ask/stream` trả thêm trường `forecast`. Câu được đọc bằng luật (`ai/forecast.py`), số tính ở `backend/app/services/forecast.py`.
+
+1. Lấy tổng theo tháng đúng quyền người hỏi, đổi ra mức mỗi ngày để tháng ngắn không bị coi là sụt giảm. Tháng này chưa hết nên không dùng làm số gốc.
+2. Thử năm cách đoán đơn giản (giữ nguyên, trung bình 3 tháng, đường xu hướng, xu hướng yếu dần, cùng kỳ năm ngoái).
+3. **Thử lùi:** đứng ở từng tháng cũ, chỉ dùng số liệu tới lúc đó để đoán, so với số thật. Chọn cách lệch ít nhất.
+4. Khoảng dao động lấy từ sai số thử lùi, nhắm tới khoảng chứa số thật 8 trên 10 lần.
+
+Giới hạn: chỉ có doanh thu và số đơn, tối đa 6 tháng, cần ít nhất 9 tháng số liệu. Với 23 tháng hiện có chỉ thử lùi được 8 lần, nên khoảng dao động là ước lượng thô, và sai số của cách được chọn hơi lạc quan vì nó được chọn trên chính những lần thử đó.
+
+## Kiểm tra chéo
+
+Nút "Kiểm tra chéo" dưới câu trả lời. AI viết lại câu SQL từ đầu, không được xem câu cũ, không có câu mẫu, và dùng model khác nếu có. Hai kết quả được so bằng `ai/matching.py` (cùng cách so với bộ đánh giá). Khác nhau thì viết thêm lần ba để lấy đa số.
+
+| Kết luận | Nghĩa |
+|---|---|
+| `khop` | viết lại ra cùng kết quả |
+| `da_so` | 2 trong 3 lần trùng với câu trả lời |
+| `nguoc` | hai lần viết lại trùng nhau nhưng khác câu trả lời |
+| `khac` | viết lại ra kết quả khác, không có đa số |
+| `khong_ro` | câu viết lại không chạy được, hoặc AI thấy câu hỏi chưa rõ |
+
+Mỗi lần tốn 1 đến 2 lượt gọi AI nên chỉ chạy khi bấm. Trùng kết quả không phải bằng chứng chắc chắn, vì AI có thể hiểu sai giống nhau. Nhật ký ghi với tiền tố "Kiểm tra chéo:", không hiện trong lịch sử của người dùng.
+
+## Tạo bảng bằng một câu
+
+Ở trang Bảng của tôi. Một lần gọi AI trả về tối đa 6 ô (`ai/board.py`). Mỗi ô qua Guard và quyền như câu hỏi thường, câu lỗi được AI sửa một lần. Chưa ghim gì cho tới khi người dùng chọn.
+
+## Giọng nói
+
+Dùng Web Speech API của trình duyệt, không qua backend. Micro cần `https` hoặc `localhost`, chạy tốt nhất trên Chrome và Edge; trình duyệt gửi âm thanh tới dịch vụ của Google hoặc Microsoft để nhận chữ. Chữ nghe được nằm trong ô câu hỏi để người dùng xem lại rồi mới gửi. Nút "Nghe đọc" chỉ hiện khi máy có giọng tiếng Việt.
 
 ## Báo cáo qua email
 

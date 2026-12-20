@@ -91,9 +91,9 @@ def _fmt_user(ctx: UserContext) -> str:
     return "(không rõ)"
 
 
-def _call(user_prompt: str, model: Optional[str]) -> AIResult:
+def _call(user_prompt: str, model: Optional[str], temperature: float = 0.0) -> AIResult:
     try:
-        resp = llm_gateway.chat(_prompt("system.md"), user_prompt, model=model, json_mode=True)
+        resp = llm_gateway.chat(_prompt("system.md"), user_prompt, model=model, temperature=temperature, json_mode=True)
     except llm_gateway.LLMError as exc:
         return AIResult(status="error", explanation=f"Không gọi được LLM: {exc}")
     try:
@@ -133,6 +133,26 @@ def generate_sql(
         question=question,
     )
     return _call(user_prompt, model)
+
+
+def second_opinion(question: str, user_ctx: UserContext, history: Optional[list[Turn]] = None, *,
+                   used_model: Optional[str] = None, again: bool = False) -> AIResult:
+    """Viết lại câu SQL từ đầu để so với câu đã có. AI không được cho xem câu đó.
+
+    Lần đầu: bỏ câu mẫu, đưa toàn bộ lược đồ, ưu tiên model khác. again: cách đưa bài như thường nhưng cho câu chữ đa dạng hơn."""
+    if again:
+        topic = f"{history[-1].question} {question}" if history else question
+        _, examples, schema = build_context(topic, user_ctx)
+        model = None
+    else:
+        examples, schema = [], semantic.render_schema(user_ctx.allowed_tables, None, user_ctx.approval_tables)
+        model = llm_gateway.other_model(used_model)
+    prompt = Template(_prompt("generate_sql.md")).safe_substitute(
+        schema=schema, examples=_fmt_examples(examples), history=_fmt_history(history), user=_fmt_user(user_ctx), question=question)
+    result = _call(prompt, model, 0.7 if again else 0.0)
+    if model and result.status == "error" and not result.meta:      # model kia không gọi được: dùng model nào còn chạy
+        result = _call(prompt, None)
+    return result
 
 
 def repair_sql(

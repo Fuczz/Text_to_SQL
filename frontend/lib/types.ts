@@ -75,6 +75,37 @@ export interface Analysis {
   conclusion: string[];
 }
 
+/** Dự báo theo tháng (backend/app/services/forecast.py). */
+export interface Forecast {
+  metric: Metric;
+  metric_label: string;
+  unit: string;
+  history: { month: string; value: number }[];
+  points: { month: string; value: number; low: number; high: number }[];
+  method: string;
+  error: number;
+  trials: number;
+  methods: { name: string; error: number }[];
+  notes: string[];
+  conclusion: string[];
+}
+
+/** POST /check */
+export interface CheckResult {
+  verdict: "khop" | "da_so" | "nguoc" | "khac" | "khong_ro";
+  text: string;
+  other: (ResultData & { explanation: string | null }) | null;
+}
+
+/** POST /boards/draft */
+export interface BoardTile {
+  title: string;
+  question: string;
+  query_id: string | null;
+  data: ResultData | null;
+  message: string | null;
+}
+
 export interface AskResponse extends ResultData {
   query_id: string | null;
   status: AskStatus;
@@ -82,6 +113,7 @@ export interface AskResponse extends ResultData {
   explanation: string | null;
   suggestions?: string[];
   analysis?: Analysis | null;
+  forecast?: Forecast | null;
   approval_tables?: string[];
   meta: Record<string, unknown>;
 }

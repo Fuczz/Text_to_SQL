@@ -18,16 +18,16 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError
 from typing_extensions import Annotated
 
 from ai import analyze, describe, llm_gateway, semantic
-from ai.types import UserContext
+from ai.types import Turn, UserContext
 from backend.app.api import ops
 from backend.app.api.manage import require_manager
-from backend.app.api.routes import prepare_question
+from backend.app.api.routes import check_daily_limit, prepare_question
 from backend.app.auth import get_current_user, require_admin
 from backend.app.config import settings
 from backend.app.db import QueryError, app_engine, many, quick, run_readonly
 from backend.app.guard import check_sql
 from backend.app.schemas import AskRequest, AskResponse
-from backend.app.services import analysis, ask_service, export, knowledge, reports, runner
+from backend.app.services import analysis, ask_service, boards, crosscheck, export, knowledge, reports, runner
 
 router = APIRouter(tags=["tro-ly"])
 log = logging.getLogger("backend.assistant")
@@ -99,6 +99,50 @@ def analyse(body: AnalysisIn, user: UserContext = Depends(get_current_user)) -> 
     return ask_service.explain_change(plan, question, user)
 
 
+# ---------------------------------------------------------------- kiểm tra chéo
+
+class CheckIn(BaseModel):
+    query_id: UUID
+
+
+@router.post("/check")
+def check_answer(body: CheckIn, user: UserContext = Depends(get_current_user)) -> dict:
+    """Nhờ AI viết lại câu truy vấn từ đầu rồi so kết quả. Tính vào hạn mức câu hỏi trong ngày."""
+    with quick(app_engine) as conn:
+        asked, before = many(
+            conn,
+            ("SELECT question, sql, status, model FROM app.query_logs WHERE id = :q AND user_id = :u", {"q": body.query_id, "u": user.user_id}),
+            ("SELECT p.question, p.sql FROM app.query_logs q JOIN app.query_logs p ON p.conversation_id = q.conversation_id AND p.created_at < q.created_at"
+             " WHERE q.id = :q AND q.user_id = :u AND p.status IN ('ok', 'needs_clarification') ORDER BY p.created_at DESC LIMIT 3",
+             {"q": body.query_id, "u": user.user_id}),
+        )
+    if not asked:
+        raise _missing("câu hỏi")
+    query = asked[0]
+    if query["status"] != "ok" or not query["sql"]:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="Chỉ kiểm tra được câu đã có kết quả")
+    if user.role != "admin":
+        check_daily_limit(user)
+    try:
+        return crosscheck.check(query["question"], query["sql"], query["model"], user, [Turn(**t) for t in reversed(before)])
+    except crosscheck.CannotCheck as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+# ---------------------------------------------------------------- tạo cả bảng bằng một câu
+
+class BoardIn(BaseModel):
+    request: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+
+
+@router.post("/boards/draft")
+def draft_board(body: BoardIn, user: UserContext = Depends(get_current_user)) -> dict:
+    """Bản nháp: chưa ghim gì. Người dùng xem, bỏ ô không cần rồi ghim qua /pins."""
+    if user.role != "admin":
+        check_daily_limit(user)
+    return boards.draft(body.request, user)
+
+
 # ---------------------------------------------------------------- sửa SQL
 
 class SqlIn(BaseModel):
@@ -166,9 +210,10 @@ def favorites(user: UserContext = Depends(get_current_user)) -> dict:
         saved, frequent = many(
             conn,
             ("SELECT id, question FROM app.favorite_questions WHERE user_id = :u ORDER BY created_at DESC", {"u": user.user_id}),
-            ("SELECT min(question) AS question, count(*) AS times FROM app.query_logs q WHERE user_id = :u AND status = 'ok'"
+            ("SELECT min(question) AS question, count(*) AS times FROM app.query_logs q WHERE user_id = :u AND status = 'ok' AND question NOT LIKE :check"
              " AND NOT EXISTS (SELECT 1 FROM app.favorite_questions f WHERE f.user_id = :u AND lower(f.question) = lower(q.question))"
-             " GROUP BY lower(question) HAVING count(*) >= 2 ORDER BY 2 DESC, max(created_at) DESC LIMIT 5", {"u": user.user_id}),
+             " GROUP BY lower(question) HAVING count(*) >= 2 ORDER BY 2 DESC, max(created_at) DESC LIMIT 5",
+             {"u": user.user_id, "check": crosscheck.LOG_PREFIX + "%"}),
         )
     return {"saved": saved, "frequent": frequent}
 

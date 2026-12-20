@@ -10,7 +10,7 @@ from backend.app.api.market import SETTINGS_QUERY, merge_settings
 from backend.app.auth import get_current_user, require_admin
 from backend.app.db import app_engine, many, quick
 from backend.app.schemas import AskRequest, AskResponse, FeedbackRequest
-from backend.app.services import ask_service
+from backend.app.services import ask_service, crosscheck
 
 router = APIRouter()
 
@@ -35,7 +35,7 @@ def me(user: UserContext = Depends(get_current_user)) -> dict:
     }
 
 
-def _check_daily_limit(user: UserContext) -> None:
+def check_daily_limit(user: UserContext) -> None:
     with quick(app_engine) as conn:
         today, saved = many(
             conn,
@@ -76,7 +76,7 @@ def _open_conversation(cid: str, user: UserContext) -> list[Turn]:
 def prepare_question(req: AskRequest, user: UserContext) -> tuple[list[Turn], str | None]:
     """Kiểm tra hạn mức và lấy các lượt trước. Dùng chung cho /ask và /ask/stream."""
     if user.role != "admin":
-        _check_daily_limit(user)
+        check_daily_limit(user)
     if req.conversation_id is None:
         return [], None
     cid = str(req.conversation_id)
@@ -95,9 +95,9 @@ def history(user: UserContext = Depends(get_current_user)) -> list[dict]:
         rows = conn.execute(
             text(
                 "SELECT id, question, sql, status, created_at FROM app.query_logs"
-                " WHERE user_id = :uid ORDER BY created_at DESC LIMIT 50"
+                " WHERE user_id = :uid AND question NOT LIKE :check ORDER BY created_at DESC LIMIT 50"
             ),
-            {"uid": user.user_id},
+            {"uid": user.user_id, "check": crosscheck.LOG_PREFIX + "%"},
         ).mappings().all()
     return [{**r, "id": str(r["id"]), "created_at": r["created_at"].isoformat()} for r in rows]
 

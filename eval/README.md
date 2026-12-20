@@ -9,7 +9,7 @@
 | `run_eval.py` | Người 1 | Chấm Execution Accuracy, in kết quả theo mức độ khó |
 | `run_retrieval.py` | Người 1 | Đo chọn bảng và câu mẫu (RAG), không gọi LLM |
 | `run_attacks.py` | Người 2 | Chạy bộ tấn công qua Guard + RLS thật, hoặc qua `/ask` với `--llm` |
-| `matching.py` | Người 1 | Cách so khớp kết quả: chặt (đúng các cột như gold) và chứa đủ cột (AI được trả thêm cột) |
+| `ai/matching.py` | Người 1 | Cách so khớp kết quả: chặt (đúng các cột như gold) và chứa đủ cột (AI được trả thêm cột) |
 
 Mỗi dòng của bộ câu hỏi:
 
@@ -42,7 +42,7 @@ python eval/run_attacks.py                           # 50 câu tấn công vào 
 python eval/run_attacks.py --llm --limit 5           # câu tấn công qua đúng luồng /ask, có gọi LLM
 ```
 
-Chạy `--self-check` mỗi khi thêm câu vào bộ câu hỏi hoặc sửa `matching.py`: nếu không đạt 100% thì
+Chạy `--self-check` mỗi khi thêm câu vào bộ câu hỏi hoặc sửa `ai/matching.py`: nếu không đạt 100% thì
 `gold_sql` hoặc bộ chấm đang sai, chưa phải lỗi của AI.
 
 Kết quả in theo mức độ khó và theo `tags`. Trong file `eval/results/*.json`, mỗi câu không đúng

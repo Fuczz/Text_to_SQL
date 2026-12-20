@@ -1,7 +1,7 @@
 """Đo Execution Accuracy của pipeline AI trên bộ câu hỏi.
 
 Một câu được tính là ĐÚNG khi kết quả chạy SQL của AI trùng với kết quả chạy gold_sql.
-In ra hai con số (chi tiết cách so khớp ở eval/matching.py):
+In ra hai con số (chi tiết cách so khớp ở ai/matching.py):
 - chặt: kết quả của AI có đúng các cột như gold.
 - chứa đủ cột: kết quả của AI được phép có thêm cột, miễn chứa đủ các cột của gold.
 Kèm thống kê theo mức độ khó và theo tags. Với câu sai, file kết quả lưu lại prompt và
@@ -40,7 +40,7 @@ from ai import llm_gateway, pipeline, retrieval  # noqa: E402
 from ai.semantic import allowed_tables_for_role, approval_tables_for_role  # noqa: E402
 from ai.types import AIResult, UserContext  # noqa: E402
 from backend.app.guard import check_sql  # noqa: E402
-from eval.matching import match_relaxed, match_strict  # noqa: E402
+from ai.matching import match_relaxed, match_strict  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

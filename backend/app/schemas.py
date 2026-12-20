@@ -34,6 +34,7 @@ class AskResponse(BaseModel):
     anomalies: list[dict[str, Any]] = []        # điểm lệch hẳn mức thường
     suggestions: list[str] = []                 # câu có thể hỏi tiếp
     analysis: Optional[dict[str, Any]] = None   # có khi câu hỏi là "vì sao" (services/analysis.py)
+    forecast: Optional[dict[str, Any]] = None   # có khi câu hỏi là "dự báo" (services/forecast.py)
     approval_tables: list[str] = []             # bảng nhạy cảm khiến câu này phải chờ duyệt
     meta: dict[str, Any] = {}
 

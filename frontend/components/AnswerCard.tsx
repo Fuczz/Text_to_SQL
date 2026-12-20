@@ -3,9 +3,12 @@
 import { useId, useState, type CSSProperties, type FormEvent } from "react";
 import { ApprovalForm, ResultActions, SqlPanel } from "@/components/AnswerActions";
 import AnalysisView from "@/components/AnalysisView";
+import CrossCheck from "@/components/CrossCheck";
+import ForecastView from "@/components/ForecastView";
 import ResultView from "@/components/ResultView";
 import { sendFeedback } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { forSpeech, useSpeaker } from "@/lib/voice";
 import type { AskResponse } from "@/lib/types";
 
 const STATUS_STYLE: Record<AskResponse["status"], string> = {
@@ -130,7 +133,20 @@ interface Props {
   onResult?: (response: AskResponse) => void;
 }
 
+/** Câu đáng đọc thành tiếng: kết luận, không phải cả bảng số. */
+function spoken(r: AskResponse): string | null {
+  const computed = r.analysis ?? r.forecast;
+  if (computed) return computed.conclusion.slice(0, 3).join(" ");
+  if (r.status === "needs_clarification") return r.clarification;
+  return r.status === "ok" ? [r.explanation, r.insight].filter(Boolean).join(" ") : r.explanation;
+}
+
 export default function AnswerCard({ question, response, onAsk, onResult }: Props) {
+  const speaker = useSpeaker();
+  const text = spoken(response);
+  const computed = response.analysis ?? response.forecast;
+  // Câu SQL sửa tay không có câu hỏi gốc tương ứng để AI viết lại.
+  const checkable = response.status === "ok" && !computed && response.query_id && response.meta.edited !== true;
   return (
     <div className={`frost rise tilt space-y-4 rounded-[1.75rem] p-5 sm:p-6 ${STATUS_STYLE[response.status]}`}>
       {response.status === "needs_clarification" && (
@@ -161,7 +177,9 @@ export default function AnswerCard({ question, response, onAsk, onResult }: Prop
 
       {response.analysis && <AnalysisView analysis={response.analysis} onResult={onResult} />}
 
-      {response.status === "ok" && !response.analysis && (
+      {response.forecast && <ForecastView forecast={response.forecast} sql={response.sql} />}
+
+      {response.status === "ok" && !computed && (
         <>
           {response.explanation && (
             <p className="max-w-[68ch] leading-relaxed">
@@ -173,7 +191,9 @@ export default function AnswerCard({ question, response, onAsk, onResult }: Prop
         </>
       )}
 
-      {response.sql && !response.analysis && <SqlPanel sql={response.sql} question={question} onResult={onResult} />}
+      {checkable && <CrossCheck queryId={response.query_id!} />}
+
+      {response.sql && !computed && <SqlPanel sql={response.sql} question={question} onResult={onResult} />}
 
       {onAsk && !!response.suggestions?.length && (
         <div className="text-sm">
@@ -195,6 +215,11 @@ export default function AnswerCard({ question, response, onAsk, onResult }: Prop
           {response.analysis && ` · ${response.analysis.queries.length} truy vấn`}
           {response.meta.answer_from_cache === true && " · dùng lại câu SQL đã có"}
         </span>
+        {speaker.supported && text && (
+          <button onClick={() => (speaker.speaking ? speaker.stop() : speaker.speak(forSpeech(text)))} className="btn rounded-full px-4 py-2 font-semibold">
+            {speaker.speaking ? "Dừng đọc" : "Nghe đọc"}
+          </button>
+        )}
         {response.query_id && response.status !== "needs_approval" && (
           <div className="min-w-0 flex-1 basis-64">
             <Feedback queryId={response.query_id} />

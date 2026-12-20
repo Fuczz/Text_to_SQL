@@ -10,7 +10,7 @@ Hai cách chấm:
 gold_sql có ORDER BY; số được làm tròn 2 chữ số (từ 1.000 trở lên làm tròn tới hàng đơn vị, vì lẻ xu
 không có nghĩa với tiền đồng); số dòng phải bằng nhau.
 
-Module này không phụ thuộc database hay .env để test được độc lập.
+Module này không phụ thuộc database hay .env để test được độc lập. Backend cũng dùng để kiểm tra chéo câu trả lời.
 """
 from __future__ import annotations
 

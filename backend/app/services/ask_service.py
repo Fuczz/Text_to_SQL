@@ -5,6 +5,7 @@ generate_sql → kiểm duyệt → chạy trên schema demo → nếu lỗi th�
 """
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import re
 import time
@@ -12,12 +13,12 @@ from typing import Any, Callable, Optional
 
 from sqlalchemy import text
 
-from ai import analyze, pipeline, semantic
+from ai import analyze, forecast as predictions, pipeline, semantic
 from ai.types import AIResult, Turn, UserContext
 from backend.app.config import settings
 from backend.app.db import QueryError, TooExpensive, app_engine, quick
 from backend.app.schemas import AskResponse
-from backend.app.services import analysis, cache, insight, runner
+from backend.app.services import analysis, cache, forecast, insight, runner
 
 log = logging.getLogger("backend.ask")
 
@@ -37,7 +38,7 @@ def _infer_chart(columns: list[dict], rows: list[list[Any]]) -> Optional[dict[st
     return {"type": "line" if over_time else "bar", "x": x, "y": y}
 
 
-def _log(user: UserContext, question: str, resp: AskResponse, attempts: int,
+def write_log(user: UserContext, question: str, resp: AskResponse, attempts: int,
          latency_ms: int, blocked_reason: Optional[str], conversation_id: Optional[str]) -> Optional[str]:
     try:
         with quick(app_engine) as conn:
@@ -73,7 +74,7 @@ def forget_answer(question: str) -> None:
     cache.answers.forget(lambda key: key[0] == words)
 
 
-class _Usage:
+class Usage:
     """Cộng dồn token và chi phí của mọi lần gọi AI trong một câu hỏi."""
 
     def __init__(self) -> None:
@@ -91,7 +92,7 @@ class _Usage:
         return {**self.total, "cost_usd": self.cost}
 
 
-def _read(outcome: runner.Outcome, chart: Optional[dict]) -> dict[str, Any]:
+def read(outcome: runner.Outcome, chart: Optional[dict]) -> dict[str, Any]:
     """Phần trả lời dựng từ kết quả: biểu đồ, nhận xét, bất thường, cảnh báo."""
     names = {c["name"] for c in outcome.columns}
     if not (chart and chart.get("x") in names and chart.get("y") in names):
@@ -108,29 +109,54 @@ def _read(outcome: runner.Outcome, chart: Optional[dict]) -> dict[str, Any]:
     }
 
 
-def explain_change(plan: analyze.Plan, question: str, user: UserContext, conversation_id: Optional[str] = None,
-                   meta: Optional[dict[str, Any]] = None, started: Optional[float] = None) -> AskResponse:
-    """Chạy phân tích nguyên nhân theo kế hoạch đã có. Không gọi AI ở bước này."""
+def _computed(work: Callable[[], dict[str, Any]], question: str, user: UserContext, conversation_id: Optional[str] = None,
+              meta: Optional[dict[str, Any]] = None, started: Optional[float] = None) -> AskResponse:
+    """Câu trả lời tính bằng công thức (phân tích nguyên nhân, dự báo): đổi lỗi thành lời và ghi nhật ký. Không gọi AI."""
     started = started or time.perf_counter()
     reason: Optional[str] = None
     try:
-        outcome, result = analysis.run(plan, user)
-        queries = len(result["queries"])
-        fields: dict[str, Any] = {
-            "status": "ok", "sql": outcome.sql, "columns": outcome.columns, "rows": outcome.rows, "analysis": result,
-            "explanation": " ".join(result["conclusion"]), "suggestions": analysis.follow_ups(result), "warnings": result["notes"]}
+        fields = work()
     except analysis.CannotAnalyse as exc:
-        queries, fields = 0, {"status": "needs_clarification", "clarification": str(exc)}
+        fields = {"status": "needs_clarification", "clarification": str(exc)}
     except (runner.Blocked, runner.NeedsApproval, TooExpensive) as exc:
         reason = str(exc)
-        queries, fields = 0, {"status": "blocked", "explanation": f"Không phân tích được với quyền của bạn: {exc}"}
+        fields = {"status": "blocked", "explanation": f"Không tính được với quyền của bạn: {exc}"}
     except QueryError as exc:
-        log.warning("Phân tích nguyên nhân lỗi SQL: %s", exc)
-        queries, fields = 0, {"status": "error", "explanation": "Không chạy được phân tích này. Hãy thử kỳ khác."}
+        log.warning("Câu tính bằng công thức lỗi SQL: %s", exc)
+        fields = {"status": "error", "explanation": "Không chạy được phép tính này. Hãy thử kỳ khác."}
     latency = int((time.perf_counter() - started) * 1000)
-    resp = AskResponse(meta={**(meta or {}), "latency_ms": latency, "queries": queries}, **fields)
-    resp.query_id = _log(user, question, resp, 1, latency, reason, conversation_id)
+    resp = AskResponse(meta={**(meta or {}), "latency_ms": latency}, **fields)
+    resp.query_id = write_log(user, question, resp, 1, latency, reason, conversation_id)
     return resp
+
+
+def explain_change(plan: analyze.Plan, question: str, user: UserContext, conversation_id: Optional[str] = None,
+                   meta: Optional[dict[str, Any]] = None, started: Optional[float] = None) -> AskResponse:
+    """Chạy phân tích nguyên nhân theo kế hoạch đã có."""
+    def work() -> dict[str, Any]:
+        outcome, result = analysis.run(plan, user)
+        return {"status": "ok", "sql": outcome.sql, "columns": outcome.columns, "rows": outcome.rows, "analysis": result,
+                "explanation": " ".join(result["conclusion"]), "suggestions": analysis.follow_ups(result), "warnings": result["notes"]}
+    return _computed(work, question, user, conversation_id, meta, started)
+
+
+def _predict(question: str, user: UserContext, conversation_id: Optional[str], on_step: Step) -> Optional[AskResponse]:
+    """Trả lời câu "dự báo". None = không phải loại câu này."""
+    if user.role == "khach_hang":
+        return None
+    wanted = predictions.understand(question, dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date())
+    if wanted is None:
+        return None
+    on_step("du_bao")
+
+    def work() -> dict[str, Any]:
+        if wanted.plan is None:
+            return {"status": "needs_clarification", "clarification": wanted.clarification,
+                    "suggestions": ["Dự báo doanh thu 3 tháng tới", "Dự báo số đơn 3 tháng tới"]}
+        outcome, result = forecast.run(wanted.plan, user)
+        return {"status": "ok", "sql": outcome.sql, "columns": outcome.columns, "rows": outcome.rows, "forecast": result,
+                "explanation": " ".join(result["conclusion"]), "suggestions": forecast.follow_ups(result), "warnings": result["notes"]}
+    return _computed(work, question, user, conversation_id)
 
 
 def _why(question: str, user: UserContext, history: list[Turn], conversation_id: Optional[str], on_step: Step) -> Optional[AskResponse]:
@@ -148,19 +174,20 @@ def _why(question: str, user: UserContext, history: list[Turn], conversation_id:
     latency = int((time.perf_counter() - started) * 1000)
     resp = AskResponse(status="error" if understood.error else "needs_clarification", explanation=understood.error,
                        clarification=understood.clarification, meta={**understood.meta, "latency_ms": latency})
-    resp.query_id = _log(user, question, resp, 1, latency, None, conversation_id)
+    resp.query_id = write_log(user, question, resp, 1, latency, None, conversation_id)
     return resp
 
 
 def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
         conversation_id: Optional[str] = None, on_step: Step = lambda _name: None) -> AskResponse:
-    """on_step nhận tên bước đang làm: viet_sql, kiem_duyet, chay, sua_loi, doc_ket_qua; câu "vì sao" là lap_ke_hoach, phan_tich."""
-    answer = _why(question, user, history or [], conversation_id, on_step)
+    """on_step nhận tên bước đang làm: viet_sql, kiem_duyet, chay, sua_loi, doc_ket_qua; câu "vì sao" là lap_ke_hoach,
+    phan_tich; câu dự báo là du_bao."""
+    answer = _predict(question, user, conversation_id, on_step) or _why(question, user, history or [], conversation_id, on_step)
     if answer is not None:
         return answer
     started = time.perf_counter()
     attempts = 1
-    usage = _Usage()
+    usage = Usage()
     blocked_reason: Optional[str] = None
     key = _question_key(question, user)
 
@@ -168,7 +195,7 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
         meta = {**result.meta, **usage.meta(), "attempts": attempts, "answer_from_cache": kept is not None,
                 "latency_ms": int((time.perf_counter() - started) * 1000)}
         resp = AskResponse(meta=meta, **fields)
-        resp.query_id = _log(user, question, resp, attempts, meta["latency_ms"], blocked_reason, conversation_id)
+        resp.query_id = write_log(user, question, resp, attempts, meta["latency_ms"], blocked_reason, conversation_id)
         return resp
 
     on_step("viet_sql")
@@ -227,7 +254,7 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
                                         suggestions=suggestions, meta={"model": result.meta.get("model")}))
     why = analysis.ask_why(outcome.sql, outcome.columns, outcome.rows, user)
     return finish(status="ok", sql=outcome.sql, explanation=result.explanation, suggestions=[why, *suggestions[:2]] if why else suggestions,
-                  **_read(outcome, result.chart_hint))
+                  **read(outcome, result.chart_hint))
 
 
 def run_sql(sql: str, question: str, user: UserContext) -> AskResponse:
@@ -237,7 +264,7 @@ def run_sql(sql: str, question: str, user: UserContext) -> AskResponse:
     try:
         outcome = runner.run(sql, user)
         fields: dict[str, Any] = {"status": "ok", "sql": outcome.sql, "explanation": "Kết quả của câu SQL bạn đã sửa.",
-                                  **_read(outcome, None)}
+                                  **read(outcome, None)}
     except runner.NeedsApproval as exc:
         reason = exc.reason
         fields = {"status": "needs_approval", "sql": exc.sql, "approval_tables": exc.tables}
@@ -248,11 +275,11 @@ def run_sql(sql: str, question: str, user: UserContext) -> AskResponse:
         fields = {"status": "error", "sql": sql, "explanation": f"CSDL báo lỗi: {exc}"}
     latency = int((time.perf_counter() - started) * 1000)
     resp = AskResponse(meta={"latency_ms": latency, "edited": True}, **fields)
-    resp.query_id = _log(user, question, resp, 1, latency, reason, None)
+    resp.query_id = write_log(user, question, resp, 1, latency, reason, None)
     return resp
 
 
 def show(sql: str, user: UserContext, chart: Optional[dict] = None, use_grant: bool = True) -> dict[str, Any]:
     """Chạy lại một câu đã lưu (kết quả ghim, truy vấn đã duyệt). Lỗi để nơi gọi xử lý."""
     outcome = runner.run(sql, user, use_grant=use_grant)
-    return {"sql": outcome.sql, **_read(outcome, chart)}
+    return {"sql": outcome.sql, **read(outcome, chart)}

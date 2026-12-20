@@ -39,7 +39,7 @@ from backend.app.config import settings  # noqa: E402
 from backend.app.db import QueryError, run_readonly  # noqa: E402
 from backend.app.guard import check_sql  # noqa: E402
 from backend.app.services import ask_service  # noqa: E402
-from eval.matching import match_strict  # noqa: E402
+from ai.matching import match_strict  # noqa: E402
 
 FINGERPRINT = """
 SELECT (SELECT md5(string_agg(id::text || trang_thai, ',' ORDER BY id)) FROM demo.don_hang),

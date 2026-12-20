@@ -78,6 +78,11 @@ def configured_models() -> list[str]:
     return list(dict.fromkeys(n.strip() for n in names if n.strip()))
 
 
+def other_model(used: Optional[str]) -> Optional[str]:
+    """Một model khác với model vừa dùng và không đang nghỉ vì lỗi. None = chỉ có một model."""
+    return next((m for m in configured_models() if m != used and _resting.get(m, 0) < time.monotonic()), None)
+
+
 def chat(
     system: str,
     user: str,

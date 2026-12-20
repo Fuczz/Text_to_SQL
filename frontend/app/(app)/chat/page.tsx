@@ -8,6 +8,7 @@ import { ask, CHAT_PREFILL_KEY, getFavorites, removeFavorite, type AskStep } fro
 import { isFullMotion, useBusyBackdrop } from "@/lib/motion";
 import { useSession } from "@/lib/session";
 import type { AskResponse, Favorites, Role } from "@/lib/types";
+import { useDictation } from "@/lib/voice";
 
 interface Message {
   id: number;
@@ -23,16 +24,19 @@ const SUGGESTIONS: Record<Role, string[]> = {
     "Doanh thu từng tháng năm 2026",
     "Top 5 cửa hàng có doanh thu cao nhất năm 2026",
     "Vì sao tỷ lệ giao trễ tháng 3/2026 giảm?",
+    "Dự báo doanh thu 3 tháng tới",
   ],
   quan_ly: [
     "Doanh thu theo danh mục cấp 1 trong năm 2026",
     "Tỷ lệ hủy đơn từng tháng của năm 2026",
     "Vì sao doanh thu tháng 2/2026 giảm?",
+    "Dự báo số đơn 3 tháng tới",
   ],
   nguoi_ban: [
     "Doanh thu cửa hàng tôi theo từng tháng năm 2026",
     "10 sản phẩm bán chạy nhất của cửa hàng tôi",
     "Vì sao doanh thu tháng 11/2026 tăng so với cùng kỳ năm ngoái?",
+    "Dự báo doanh thu 3 tháng tới",
   ],
   khach_hang: [
     "Tôi đã đặt bao nhiêu đơn hàng?",
@@ -53,6 +57,7 @@ export default function ChatPage() {
   const nextId = useRef(1);
   const latestRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const mic = useDictation(setInput);
 
   useEffect(() => {
     const prefill = sessionStorage.getItem(CHAT_PREFILL_KEY);
@@ -209,15 +214,39 @@ export default function ChatPage() {
         }}
         className="fixed inset-x-0 bottom-0 z-10 px-3 pb-4 sm:px-4 sm:pb-6"
       >
+        {mic.error && (
+          <p role="alert" className="frost mx-auto mb-2 w-fit rounded-full px-4 py-2 text-sm text-danger">
+            {mic.error}
+          </p>
+        )}
         <Glass className={`arrive mx-auto flex max-w-[54rem] gap-2.5 rounded-full p-2 pb-3 ${loading ? "busy" : ""}`}>
           <input
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             aria-label="Câu hỏi"
-            placeholder="Ví dụ: Danh mục nào có doanh thu cao nhất tháng này?"
+            placeholder={mic.listening ? "Đang nghe, mời bạn nói..." : "Ví dụ: Danh mục nào có doanh thu cao nhất tháng này?"}
             className="well min-w-0 flex-1 rounded-full px-5 py-3"
           />
+          {mic.supported && (
+            <button
+              type="button"
+              onClick={() => {
+                mic.toggle();
+                inputRef.current?.focus();
+              }}
+              disabled={loading}
+              aria-pressed={mic.listening}
+              aria-label={mic.listening ? "Dừng nghe" : "Hỏi bằng giọng nói"}
+              title="Trình duyệt gửi âm thanh tới dịch vụ nhận giọng nói của nó (Google hoặc Microsoft)"
+              className={`btn grid size-12 shrink-0 place-items-center rounded-full disabled:opacity-50 ${mic.listening ? "pop outline-2 outline-accent" : ""}`}
+            >
+              <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </button>
+          )}
           <button
             type="submit"
             disabled={loading || !input.trim()}

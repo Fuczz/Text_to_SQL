@@ -1,7 +1,7 @@
-"""Test cách chấm điểm của bộ đánh giá (eval/matching.py)."""
+"""Test cách chấm điểm của bộ đánh giá (ai/matching.py)."""
 from decimal import Decimal
 
-from eval.matching import match_relaxed, match_strict
+from ai.matching import match_relaxed, match_strict
 
 
 def test_strict_bo_qua_thu_tu_cot_va_dong():

@@ -12,6 +12,10 @@ Dữ liệu mẫu là sàn thương mại điện tử **Chợ Mây**: 892 sản
 
 - **Hỏi đáp:** hỏi nối tiếp, hỏi lại khi câu chưa rõ, xem từng bước xử lý, gợi ý câu tiếp theo, tự sửa SQL lỗi.
 - **Phân tích nguyên nhân:** hỏi "vì sao doanh thu tháng 2 giảm?", trợ lý tách theo yếu tố, cửa hàng, danh mục, tỉnh thành và từng ngày.
+- **Dự báo:** "dự báo doanh thu 3 tháng tới", kèm khoảng dao động và sai số khi thử lại trên số liệu cũ.
+- **Kiểm tra chéo:** bấm một nút để AI viết lại câu truy vấn từ đầu rồi so hai kết quả.
+- **Tạo bảng bằng một câu:** tả điều cần theo dõi, AI dựng sẵn các ô để chọn và ghim.
+- **Giọng nói:** hỏi bằng micro, nghe đọc kết luận (tùy trình duyệt).
 - **Phân tích:** biểu đồ, nhận xét số liệu, phát hiện điểm bất thường, tải CSV/Excel, ghim lên bảng riêng, nhận báo cáo qua email.
 - **An toàn:** phân quyền theo bốn vai trò, che thông tin cá nhân, chặn truy vấn tốn kém, dữ liệu nhạy cảm phải được admin duyệt.
 - **Quản trị:** sửa mô tả dữ liệu cho AI có lưu phiên bản, nhận câu trả lời đúng làm câu mẫu, xem nhật ký và chi phí AI.
@@ -167,7 +171,7 @@ Cả 50 câu SQL tấn công đưa thẳng vào Guard và RLS đều an toàn; 1
 
 | Tài liệu | Nội dung |
 | --- | --- |
-| [Tro_ly_nang_cao.md](docs/Tro_ly_nang_cao.md) | API mới, phê duyệt, che dữ liệu, báo cáo qua email, phân tích nguyên nhân, bộ nhớ đệm |
+| [Tro_ly_nang_cao.md](docs/Tro_ly_nang_cao.md) | API mới, phê duyệt, che dữ liệu, báo cáo qua email, phân tích nguyên nhân, dự báo, kiểm tra chéo, tạo bảng, bộ nhớ đệm |
 | [Trien_khai.md](docs/Trien_khai.md) | Đưa backend lên Render, ba web lên Vercel |
 | [CSDL_thuong_mai_dien_tu.md](docs/CSDL_thuong_mai_dien_tu.md) | Bảng, view, vai trò và RLS |
 | [NV3.09_dashboard.md](docs/NV3.09_dashboard.md) | Cách tính các chỉ số trên trang Tổng quan |
