@@ -10,6 +10,8 @@ Dữ liệu mẫu là sàn thương mại điện tử **Chợ Mây**: 892 sản
 
 ## Chức năng
 
+Cách dùng từng chức năng: [Hướng dẫn sử dụng](docs/Huong_dan_su_dung.md).
+
 - **Hỏi đáp:** hỏi nối tiếp, hỏi lại khi câu chưa rõ, xem từng bước xử lý, gợi ý câu tiếp theo, tự sửa SQL lỗi.
 - **Phân tích nguyên nhân:** hỏi "vì sao doanh thu tháng 2 giảm?", trợ lý tách theo yếu tố, cửa hàng, danh mục, tỉnh thành và từng ngày.
 - **Dự báo:** "dự báo doanh thu 3 tháng tới", kèm khoảng dao động và sai số khi thử lại trên số liệu cũ.
@@ -60,7 +62,7 @@ Cần Docker Desktop, một project Supabase và key Gemini hoặc OpenAI. Nhóm
 
 1. Tạo project trên supabase.com.
 2. Mở `supabase/migrations/001_setup.sql`, đổi `DOI_MAT_KHAU_NAY` thành mật khẩu mạnh cho role `readonly_ai`. Không commit mật khẩu này.
-3. Vào **SQL Editor**, chạy lần lượt sáu file trong `supabase/migrations/`, từ `001` đến `006`.
+3. Vào **SQL Editor**, chạy lần lượt bảy file trong `supabase/migrations/`, từ `001` đến `007`.
    > File `002` **xóa toàn bộ schema `demo`** rồi tạo lại. Đừng chạy lại trên CSDL đang dùng.
 4. **Project Settings → Data API**: tắt, vì dự án không dùng.
 5. **Authentication → Sign In / Providers**: bật Email và **Allow new users to sign up**.
@@ -172,6 +174,7 @@ Cả 50 câu SQL tấn công đưa thẳng vào Guard và RLS đều an toàn; 1
 
 | Tài liệu | Nội dung |
 | --- | --- |
+| [Huong_dan_su_dung.md](docs/Huong_dan_su_dung.md) | Cách dùng ba web và bot Telegram, theo từng vai trò |
 | [Tro_ly_nang_cao.md](docs/Tro_ly_nang_cao.md) | API mới, phê duyệt, che dữ liệu, báo cáo qua email, phân tích nguyên nhân, dự báo, kiểm tra chéo, tạo bảng, bộ nhớ đệm |
 | [Trien_khai.md](docs/Trien_khai.md) | Đưa backend lên Render, ba web lên Cloudflare |
 | [CSDL_thuong_mai_dien_tu.md](docs/CSDL_thuong_mai_dien_tu.md) | Bảng, view, vai trò và RLS |
