@@ -8,7 +8,10 @@ import Gate from "@/components/Gate";
 import Icon from "@/components/Icon";
 import Photo from "@/components/Photo";
 import { Failed, Price, Stars } from "@/components/ProductCard";
-import { CANCEL_REASONS, cancelOrder, confirmReceived, formatVnd, getMyOrders, sendReview, type Order, type OrderItem } from "@/lib/shop";
+import {
+  askReturn, CANCEL_REASONS, cancelOrder, confirmReceived, formatVnd, getMyOrders, getMyReturns, RETURN_DAYS, RETURN_REASONS, sendReview,
+  type Order, type OrderItem, type ReturnRequest,
+} from "@/lib/shop";
 import { useAction, useKept, useLoad } from "@/lib/use-load";
 
 const DATE = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -46,6 +49,54 @@ function CancelDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; o
         </button>
       </div>
     </Dialog>
+  );
+}
+
+type MyReturn = Omit<ReturnRequest, "id">;
+/** Còn trong hạn trả hàng: tính theo ngày, nên đúng ngày cuối vẫn gửi được. */
+const canReturn = (o: Order) => !!o.ngay_giao_thuc_te && Date.now() - new Date(`${o.ngay_giao_thuc_te.slice(0, 10)}T00:00:00+07:00`).getTime() < (RETURN_DAYS + 1) * 864e5;
+
+function ReturnDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState(RETURN_REASONS[0]);
+  const { busy, error, run } = useAction(onDone);
+  return (
+    <Dialog title="Trả hàng, hoàn tiền" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const more = String(new FormData(e.currentTarget).get("mo_ta")).trim();
+          void run(() => askReturn(o.id, reason, more));
+        }}
+      >
+        <fieldset className="space-y-1">
+          <legend className="mb-2 text-muted">Đơn {o.ma_don} gặp vấn đề gì? Cửa hàng nhận lại toàn bộ đơn và hoàn {formatVnd(o.tong_thanh_toan)}.</legend>
+          {RETURN_REASONS.map((r) => (
+            <label key={r} className="flex min-h-10 cursor-pointer items-center gap-2.5">
+              <input type="radio" name="reason" checked={reason === r} onChange={() => setReason(r)} className="accent-brand" /> {r}
+            </label>
+          ))}
+        </fieldset>
+        <textarea name="mo_ta" aria-label="Mô tả thêm" placeholder="Mô tả thêm để cửa hàng xử lý nhanh hơn" rows={3} maxLength={500} className="field my-3" />
+        {error && <Notice kind="bad">{error}</Notice>}
+        <div className="mt-4 flex justify-end gap-2.5">
+          <button type="button" onClick={onClose} className="btn">
+            Quay lại
+          </button>
+          <button disabled={busy} className="btn btn-brand">
+            {busy ? "Đang gửi…" : "Gửi yêu cầu"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function ReturnNote({ r }: { r: MyReturn }) {
+  const text = { "Chờ xử lý": "Đang chờ cửa hàng trả lời", "Chấp nhận": "Đã chấp nhận và hoàn tiền", "Từ chối": "Không được chấp nhận" }[r.trang_thai];
+  return (
+    <p className="mx-4 mt-3 rounded-md bg-paper px-3.5 py-2.5 sm:mx-5">
+      <b>Yêu cầu trả hàng: {text}.</b> Lý do: {r.ly_do}.{r.phan_hoi && ` Trả lời: ${r.phan_hoi}`}
+    </p>
   );
 }
 
@@ -95,8 +146,8 @@ function ReviewDialog({ o, item, onClose, onDone }: { o: Order; item: OrderItem;
   );
 }
 
-function OrderCard({ o, reload }: { o: Order; reload: () => void }) {
-  const [open, setOpen] = useState<"cancel" | OrderItem | null>(null);
+function OrderCard({ o, ret, reload }: { o: Order; ret?: MyReturn; reload: () => void }) {
+  const [open, setOpen] = useState<"cancel" | "return" | OrderItem | null>(null);
   const finish = () => {
     setOpen(null);
     reload();
@@ -138,6 +189,7 @@ function OrderCard({ o, reload }: { o: Order; reload: () => void }) {
           </li>
         ))}
       </ul>
+      {ret && <ReturnNote r={ret} />}
       <footer className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-t border-line bg-[#fafafa] px-4 py-3.5 sm:px-5">
         <div className="leading-6 text-muted">
           <p>
@@ -164,6 +216,11 @@ function OrderCard({ o, reload }: { o: Order; reload: () => void }) {
               Hủy đơn
             </button>
           )}
+          {o.trang_thai === "Đã giao" && !ret && canReturn(o) && (
+            <button onClick={() => setOpen("return")} className="btn mt-2">
+              Trả hàng, hoàn tiền
+            </button>
+          )}
           {o.trang_thai === "Đang giao" && (
             <button disabled={busy} onClick={() => void run(() => confirmReceived(o.id))} className="btn btn-brand mt-2">
               Đã nhận được hàng
@@ -172,15 +229,17 @@ function OrderCard({ o, reload }: { o: Order; reload: () => void }) {
         </div>
       </footer>
       {open === "cancel" && <CancelDialog o={o} onClose={() => setOpen(null)} onDone={finish} />}
-      {open && open !== "cancel" && <ReviewDialog o={o} item={open} onClose={() => setOpen(null)} onDone={finish} />}
+      {open === "return" && <ReturnDialog o={o} onClose={() => setOpen(null)} onDone={finish} />}
+      {open && typeof open === "object" && <ReviewDialog o={o} item={open} onClose={() => setOpen(null)} onDone={finish} />}
     </article>
   );
 }
 
 const PAGE = 20;
 function Orders() {
-  const { data, error, retry } = useLoad("orders", getMyOrders);
-  const all = useKept(data);
+  const { data, error, retry } = useLoad("orders", () => Promise.all([getMyOrders(), getMyReturns()]));
+  const kept = useKept(data);
+  const all = kept?.[0];
   const [tab, setTab] = useState<(typeof TABS)[number]>("Tất cả");
   const [limit, setLimit] = useState(PAGE);
   const shown = all?.filter((o) => tab === "Tất cả" || o.trang_thai === tab);
@@ -210,7 +269,7 @@ function Orders() {
       <div className="mt-3 space-y-3">
         {!shown && Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton h-48" />)}
         {shown?.slice(0, limit).map((o) => (
-          <OrderCard key={o.id} o={o} reload={retry} />
+          <OrderCard key={o.id} o={o} ret={kept?.[1].find((r) => r.don_hang_id === o.id)} reload={retry} />
         ))}
         {shown?.length === 0 && (
           <div className="card py-16 text-center">

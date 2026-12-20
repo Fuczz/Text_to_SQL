@@ -6,7 +6,8 @@ import Photo from "@/components/Photo";
 import { toast } from "@/components/Toast";
 import { addToCart } from "@/lib/cart";
 import { toggleLiked, useLiked } from "@/lib/saved";
-import { discountPercent, formatSold, formatVnd, FREESHIP_FROM, type Product } from "@/lib/shop";
+import { useConfig } from "@/lib/config";
+import { discountPercent, formatSold, formatVnd, type Product } from "@/lib/shop";
 
 export function Stars({ value, size = 13 }: { value: number; size?: number }) {
   const row = (fill: string) => (
@@ -55,6 +56,7 @@ export function LikeButton({ id, name, className = "" }: { id: number; name: str
 }
 
 export default function ProductCard({ p, rank }: { p: Product; rank?: number }) {
+  const freeFrom = useConfig().mien_phi_giao_tu;
   const off = discountPercent(p);
   return (
     <article className="card group relative flex min-w-0 flex-col overflow-hidden transition-shadow hover:shadow-lg focus-within:shadow-lg">
@@ -92,7 +94,7 @@ export default function ProductCard({ p, rank }: { p: Product; rank?: number }) 
               )}
               <span>Đã bán {formatSold(p.da_ban)}</span>
             </p>
-            <p className={`truncate ${p.gia_niem_yet >= FREESHIP_FROM ? "text-fresh" : ""}`}>{p.gia_niem_yet >= FREESHIP_FROM ? "Miễn phí giao" : p.tinh_thanh}</p>
+            <p className={`truncate ${p.gia_niem_yet >= freeFrom ? "text-fresh" : ""}`}>{p.gia_niem_yet >= freeFrom ? "Miễn phí giao" : p.tinh_thanh}</p>
           </div>
           {p.ton_kho > 0 && (
             <button

@@ -1,0 +1,618 @@
+@import "tailwindcss";
+
+/* Web quản trị Chợ Mây: kính lỏng trên nền than chì có vài dải sáng mềm (Backdrop.tsx).
+   Khung tối và mờ vừa đủ để đọc bảng số liệu; màu chính xanh thép nhạt, đỏ san hô chỉ dành cho khóa, hủy, từ chối. */
+:root {
+  color-scheme: dark;
+  --paper: rgb(255 255 255 / 0.07);
+  --card: rgb(22 26 35 / 0.55);
+  --solid: #1d222d;
+  --ink: #f2f4f8;
+  --muted: #a9b1c0;
+  --line: rgb(225 232 248 / 0.12);
+  --brand: #a9c4ee;
+  --brand-deep: #d6e3f8;
+  --brand-soft: rgb(150 180 230 / 0.18);
+  --on-brand: #10182a;
+  --price: #ffaaa0;
+  --price-soft: rgb(255 110 95 / 0.2);
+  --warn: #ffcf8a;
+  --warn-soft: rgb(255 180 80 / 0.2);
+  --fresh: #93e6b8;
+  --fresh-soft: rgb(80 210 140 / 0.18);
+
+  --blur: blur(16px) saturate(1.5);
+  --rim: linear-gradient(140deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.1) 28%, rgb(255 255 255 / 0.06) 66%, rgb(255 255 255 / 0.34));
+  --spring: cubic-bezier(0.2, 1.4, 0.35, 1);
+  --glide: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-solid: var(--solid);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-soft: var(--brand-soft);
+  --color-price: var(--price);
+  --color-price-soft: var(--price-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-fresh: var(--fresh);
+  --color-fresh-soft: var(--fresh-soft);
+  --font-sans: var(--font-plex), system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: #0d1016;
+  }
+  body {
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  option {
+    background: var(--solid);
+    color: var(--ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- Nền ---------- */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(155deg, #161a23, #0d1016 55%, #0a0c11);
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(calc(var(--mx, 0) * var(--slide) * -1), calc(var(--my, 0) * var(--slide) * -0.6), 0);
+}
+
+.sheet-light {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  animation: sway ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* Hạt rất mịn để các dải chuyển màu không bị sọc. */
+.grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes sway {
+  from {
+    transform: translate(-1.2%, 1.5%) rotate(-0.8deg);
+  }
+  to {
+    transform: translate(1.2%, -1.5%) rotate(0.8deg);
+  }
+}
+
+/* ---------- Chất liệu kính ---------- */
+/* Viền bắt sáng ở hai góc như mép kính thật, sáng thêm ở chỗ gần chuột. */
+@utility rim {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(circle 13rem at var(--sx, -20rem) var(--sy, -20rem), rgb(225 236 255 / 0.95), transparent), var(--rim);
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+}
+
+@utility card {
+  @apply rim;
+  position: relative;
+  border-radius: 1.125rem;
+  background: var(--card);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 18px 40px -22px rgb(0 0 0 / 0.8);
+  /* Vệt sáng loang dưới mặt kính, đi theo chuột. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(circle 20rem at var(--sx, 50%) var(--sy, 50%), rgb(170 200 255 / 0.13), transparent);
+    opacity: 0;
+    transition: opacity 0.35s;
+  }
+  &:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Khung nổi bên trên nội dung: hộp thoại, khung chat, thông báo. */
+@utility pane {
+  @apply rim;
+  background: linear-gradient(150deg, rgb(74 84 106 / 0.45), rgb(20 24 33 / 0.78) 45%);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  box-shadow: 0 30px 70px -20px rgb(0 0 0 / 0.85);
+}
+
+/* Khung khúc xạ: mặt kính nằm ở <Lens /> bên trong, nên menu thả xuống vẫn nhìn xuyên được ra nền. */
+@utility lens {
+  @apply rim;
+  isolation: isolate;
+  box-shadow: 0 18px 44px -20px rgb(0 0 0 / 0.75);
+}
+
+.lens-face {
+  position: absolute;
+  inset: 0;
+  margin: 0; /* space-y-* của khung cha không được đẩy mặt kính */
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(160deg, rgb(170 185 215 / 0.14), rgb(20 24 33 / 0.5) 55%);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+
+/* Ô nghiêng 3D theo chuột, nhấc lên khi trỏ vào. */
+/* Chỉ đặt phép nghiêng khi đang trỏ: để sẵn thì chữ bị nhòe cả lúc đứng yên. */
+@utility tilt {
+  transition:
+    transform 0.25s ease-out,
+    scale 0.35s var(--spring);
+  @media (hover: hover) {
+    &:hover {
+      scale: 1.025;
+      transform: perspective(700px) rotateX(calc(var(--ty, 0) * -7deg)) rotateY(calc(var(--tx, 0) * 7deg));
+    }
+  }
+}
+
+/* ---------- Nút: có bề dày, nghiêng và bắt sáng theo chuột, lún khi bấm ---------- */
+@utility btn {
+  --edge: rgb(4 5 8 / 0.75);
+  --shine: rgb(190 214 255 / 0.4);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding-inline: 1rem;
+  border-radius: 999px;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, -40%), var(--shine), transparent 62%), rgb(165 180 210 / 0.14);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 3px 0 var(--edge),
+    0 10px 18px -6px rgb(0 0 0 / 0.7);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    transform 0.2s ease-out,
+    box-shadow 0.15s ease-out;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+  }
+  &:hover:not(:disabled) {
+    transform: perspective(500px) translate3d(calc(var(--bx, 0) * 3px), calc(var(--by, 0) * 2px), 0) rotateX(calc(var(--by, 0) * -12deg)) rotateY(calc(var(--bx, 0) * 7deg));
+  }
+  &:active:not(:disabled) {
+    transform: perspective(500px) translate3d(0, 3px, 0);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      inset 0 0 0 1px rgb(255 255 255 / 0.12),
+      0 0 0 var(--edge);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+  }
+}
+
+@utility btn-brand {
+  --edge: #5d7397;
+  --shine: rgb(255 255 255 / 0.85);
+  background-color: var(--brand);
+  color: var(--on-brand);
+  /* Vệt sáng lướt ngang khi trỏ vào. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 40%, rgb(255 255 255 / 0.75) 50%, transparent 60%) no-repeat 120% 0 / 300% 100%;
+  }
+  &:hover:not(:disabled)::before {
+    background-position: -20% 0;
+    transition: background-position 0.7s ease-out;
+  }
+}
+
+@utility btn-bad {
+  --edge: #8a352c;
+  --shine: rgb(255 255 255 / 0.6);
+  background-color: #ff9488;
+  color: #360a05;
+}
+
+/* Nút chữ trong dòng của bảng. */
+@utility act {
+  min-height: 2rem;
+  padding-inline: 0.375rem;
+  font-weight: 500;
+  color: var(--brand);
+  white-space: nowrap;
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+  }
+}
+
+/* Ô nhập lõm xuống mặt kính, sáng lên khi đang gõ. */
+@utility field {
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid rgb(210 222 255 / 0.22);
+  border-radius: 0.75rem;
+  background: rgb(5 7 11 / 0.4);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
+  font-weight: 400;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.3s;
+  &::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  &:focus {
+    border-color: var(--brand);
+    outline: none;
+    box-shadow:
+      inset 0 2px 5px rgb(0 0 0 / 0.5),
+      0 0 0 1px var(--brand),
+      0 0 22px rgb(150 190 255 / 0.4);
+  }
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+}
+
+@utility skeleton {
+  border-radius: 0.75rem;
+  background: linear-gradient(100deg, rgb(255 255 255 / 0.07) 35%, rgb(255 255 255 / 0.2) 50%, rgb(255 255 255 / 0.07) 65%) 0 0 / 300% 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Bảng dữ liệu: máy tính là bảng, điện thoại mỗi dòng thành một khối có nhãn lấy từ data-label. */
+@utility grid-table {
+  width: 100%;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  & th {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  & td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+  }
+  & tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  & tbody tr:hover {
+    background: rgb(255 255 255 / 0.06);
+  }
+  & .num {
+    text-align: right;
+    white-space: nowrap;
+  }
+  @media (max-width: 47.99rem) {
+    display: block;
+    & thead {
+      display: none;
+    }
+    & tbody {
+      display: block;
+    }
+    & tbody tr {
+      display: block;
+      padding: 0.625rem 0.75rem;
+      border-bottom: 1px solid var(--line);
+    }
+    & tbody tr:last-child {
+      border-bottom: 0;
+    }
+    & td {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.25rem 0;
+      border: 0;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+    & td:first-child {
+      display: block;
+      text-align: left;
+    }
+    & td:not(:first-child)::before {
+      content: attr(data-label);
+      flex-shrink: 0;
+      color: var(--muted);
+      text-align: left;
+    }
+    & td:empty {
+      display: none;
+    }
+  }
+}
+
+/* ---------- Chuyển động ---------- */
+/* Đổi trang: các khối nổi lên nối đuôi nhau. Dùng translate và scale riêng để không đè lên độ nghiêng. */
+.page > *,
+.page .card {
+  animation: rise 0.55s var(--glide) backwards;
+}
+.page > * > :nth-child(2),
+.page > :nth-child(2) {
+  animation-delay: 70ms;
+}
+.page > * > :nth-child(3),
+.page > :nth-child(3) {
+  animation-delay: 140ms;
+}
+.page > * > :nth-child(n + 4),
+.page > :nth-child(n + 4) {
+  animation-delay: 210ms;
+}
+
+.row {
+  animation: appear 0.4s var(--glide) backwards;
+  animation-delay: calc(var(--i) * 28ms + 80ms);
+}
+
+/* Chữ số lật lên từng ký tự. */
+.roll {
+  display: inline-block;
+  white-space: pre;
+  animation: roll 0.6s var(--spring) backwards;
+  animation-delay: calc(var(--i) * 45ms + 160ms);
+}
+
+.grow-up {
+  transform-origin: bottom;
+  animation: grow-up 0.7s var(--spring) backwards;
+  animation-delay: calc(var(--i) * 24ms + 150ms);
+}
+
+.grow-right {
+  transform-origin: left;
+  animation: grow-right 0.8s var(--glide) backwards;
+  animation-delay: calc(var(--i) * 55ms + 150ms);
+}
+
+.bar {
+  background: linear-gradient(var(--brand), #6f8fc4);
+  transition:
+    opacity 0.2s,
+    filter 0.2s;
+}
+.bar-flat {
+  background: linear-gradient(90deg, #6f8fc4, var(--brand));
+}
+
+/* Giọt kính trượt tới mục đang mở ở menu (Shell.tsx đặt vị trí). */
+.drop {
+  position: absolute;
+  inset-inline: 0.5rem;
+  border-radius: 0.875rem;
+  background: linear-gradient(150deg, rgb(220 230 250 / 0.24), rgb(160 180 220 / 0.12));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 8px 18px -8px rgb(0 0 0 / 0.7);
+  transition:
+    top 0.45s var(--spring),
+    height 0.3s;
+}
+
+@utility toast {
+  animation: pop 0.5s var(--spring);
+}
+
+/* Bong bóng chat bồng bềnh nhẹ; đứng yên khi trỏ vào để dễ bấm. */
+.chat-bubble {
+  animation:
+    pop 0.6s var(--spring) 0.5s backwards,
+    float 5s ease-in-out 1.2s infinite alternate;
+}
+.chat-bubble:hover,
+.chat-bubble:focus-within {
+  animation-play-state: paused;
+}
+
+.menu-pop {
+  transform-origin: top right;
+  animation: pop 0.28s var(--spring);
+}
+
+.sheet {
+  animation: sheet 0.4s var(--glide);
+}
+
+dialog[open] {
+  animation: pop 0.4s var(--spring);
+}
+dialog::backdrop {
+  background: rgb(5 6 9 / 0.55);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  animation: appear 0.3s;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes roll {
+  from {
+    opacity: 0;
+    translate: 0 0.8em;
+    rotate: x -80deg;
+  }
+}
+@keyframes grow-up {
+  from {
+    scale: 1 0;
+  }
+}
+@keyframes grow-right {
+  from {
+    scale: 0 1;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.86;
+    translate: 0 14px;
+  }
+}
+@keyframes float {
+  to {
+    translate: 0 -7px;
+  }
+}
+@keyframes sheet {
+  from {
+    translate: -100%;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* Điện thoại: làm mờ nhẹ hơn cho đỡ nóng máy. */
+@media (pointer: coarse) {
+  :root {
+    --card: rgb(22 26 35 / 0.72);
+    --blur: blur(9px);
+  }
+}
+
+/* Máy hoặc người dùng muốn giảm độ trong suốt. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --card: #191d27;
+    --blur: none;
+  }
+}
+
+/* In báo cáo: giấy trắng chữ đen. */
+@media print {
+  :root {
+    color-scheme: light;
+    --paper: #fff;
+    --card: #fff;
+    --solid: #fff;
+    --ink: #000;
+    --muted: #444;
+    --line: #bbb;
+    --brand: #1d4d99;
+    --price: #a11;
+    --fresh: #163;
+    --blur: none;
+    --rim: #bbb;
+  }
+  html {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .card,
+  .lens,
+  .lens-face {
+    box-shadow: none;
+    background: #fff;
+  }
+}
+
+/* Tắt hiệu ứng: tự chọn trong menu tài khoản, hoặc theo cài đặt của máy khi chưa chọn (lib/motion.ts). */
+[data-motion="calm"],
+[data-motion="calm"] *,
+[data-motion="calm"] ::before,
+[data-motion="calm"] ::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) *,
+  html:not([data-motion="full"]) ::before,
+  html:not([data-motion="full"]) ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -6,11 +6,13 @@ import Photo from "@/components/Photo";
 import { Price } from "@/components/ProductCard";
 import Quantity from "@/components/Quantity";
 import { groupByStore, removeFromCart, setQuantity, useCart } from "@/lib/cart";
-import { formatVnd, FREESHIP_FROM } from "@/lib/shop";
+import { useConfig } from "@/lib/config";
+import { formatVnd } from "@/lib/shop";
 
 const COLS = "md:grid md:grid-cols-[1fr_8rem_9rem_8rem_3rem] md:items-center md:gap-3";
 
 export default function CartPage() {
+  const freeFrom = useConfig().mien_phi_giao_tu;
   const items = useCart();
   const total = items.reduce((s, i) => s + i.gia * i.so_luong, 0);
   const count = items.reduce((s, i) => s + i.so_luong, 0);
@@ -75,7 +77,7 @@ export default function CartPage() {
             </ul>
             <p className="flex items-center gap-2 border-t border-line px-4 py-3 text-fresh md:px-5">
               <Icon name="truck" size={18} />
-              {sum >= FREESHIP_FROM ? "Cửa hàng này đã được miễn phí giao" : `Mua thêm ${formatVnd(FREESHIP_FROM - sum)} để được miễn phí giao`}
+              {sum >= freeFrom ? "Cửa hàng này đã được miễn phí giao" : `Mua thêm ${formatVnd(freeFrom - sum)} để được miễn phí giao`}
             </p>
           </section>
         );

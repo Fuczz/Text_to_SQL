@@ -87,20 +87,3 @@ export function RankBars({ data }: { data: { label: string; value: number; note:
     </ul>
   );
 }
-
-export function Stat({ label, value, alert = false, onClick }: { label: string; value: string; alert?: boolean; onClick?: () => void }) {
-  const body = (
-    <>
-      <span className={`block text-2xl leading-8 font-semibold ${alert ? "text-brand" : ""}`}>{value}</span>
-      <span className="text-muted">{label}</span>
-    </>
-  );
-  const cls = "card block w-full p-4 text-left";
-  return onClick ? (
-    <button onClick={onClick} className={`${cls} hover:shadow-md`}>
-      {body}
-    </button>
-  ) : (
-    <div className={cls}>{body}</div>
-  );
-}

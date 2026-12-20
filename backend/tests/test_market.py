@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 
 from ai.types import UserContext  # noqa: E402
-from backend.app.api import manage, market, shop  # noqa: E402
+from backend.app.api import admin, manage, market, seller, shop  # noqa: E402
 from backend.app.auth import get_current_user  # noqa: E402
 from backend.app.main import app  # noqa: E402
 
@@ -41,13 +41,15 @@ def _fake_login(x_test_user: str = Header()) -> UserContext:
 @pytest.fixture(scope="module")
 def client():
     original = market.app_engine
-    market.app_engine = manage.app_engine = engine
+    for m in (market, manage, seller, admin):
+        m.app_engine = engine
     shop_engine, shop.demo_engine = shop.demo_engine, engine
     app.dependency_overrides[get_current_user] = _fake_login
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
-    market.app_engine = manage.app_engine = original
+    for m in (market, manage, seller, admin):
+        m.app_engine = original
     shop.demo_engine = shop_engine
 
 

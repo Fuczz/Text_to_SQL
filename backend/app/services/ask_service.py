@@ -14,7 +14,7 @@ from sqlalchemy import text
 from ai import pipeline
 from ai.types import AIResult, Turn, UserContext
 from backend.app.config import settings
-from backend.app.db import QueryError, app_engine, run_readonly
+from backend.app.db import QueryError, app_engine, quick, run_readonly
 from backend.app.guard import check_sql
 from backend.app.schemas import AskResponse
 
@@ -33,7 +33,7 @@ def _infer_chart(columns: list[dict]) -> Optional[dict[str, Any]]:
 def _log(user: UserContext, question: str, resp: AskResponse, attempts: int,
          latency_ms: int, blocked_reason: Optional[str], conversation_id: Optional[str]) -> Optional[str]:
     try:
-        with app_engine.begin() as conn:
+        with quick(app_engine) as conn:
             query_id = conn.execute(
                 text(
                     "INSERT INTO app.query_logs"

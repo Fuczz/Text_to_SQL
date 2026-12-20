@@ -37,13 +37,16 @@ export default function StorePage() {
             ))}
           </div>
           <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 border-t border-line p-5 sm:px-6">
-            <div>
+            <div className="max-w-2xl">
+              {s.anh_dai_dien && <Photo src={s.anh_dai_dien} name="" id={id} decorative className="mb-3 size-18 rounded-full border border-line" />}
               <h1 className="flex items-center gap-2.5 text-2xl leading-8 font-bold">
                 {s.ten_cua_hang} {s.loai === "Mall" && <MallBadge />}
               </h1>
               <p className="text-muted">
                 {s.tinh_thanh}, mở từ {MONTH.format(new Date(s.ngay_tham_gia))}
               </p>
+              {s.gioi_thieu && <p className="mt-2 leading-6 break-words">{s.gioi_thieu}</p>}
+              {s.trang_thai === "Tạm nghỉ" && <p className="mt-2 font-semibold text-price">Cửa hàng đang tạm nghỉ, chưa nhận đơn mới.</p>}
             </div>
             <dl className="flex flex-wrap gap-x-9 gap-y-3">
               {facts.map(([k, v]) => (

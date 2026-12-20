@@ -461,12 +461,12 @@ def load(data: Data, url: str) -> None:
 
     with psycopg.connect(url, prepare_threshold=None) as conn, conn.cursor() as cur:
         # app.giao_hang (địa chỉ của đơn) tham chiếu demo.don_hang nên phải xóa cùng lúc
-        cur.execute("TRUNCATE app.giao_hang, " + ", ".join(f"demo.{t}" for t in reversed(COLUMNS)))
+        cur.execute("TRUNCATE app.giao_hang, app.yeu_cau_tra_hang, " + ", ".join(f"demo.{t}" for t in reversed(COLUMNS)))
         for table, cols in COLUMNS.items():  # thứ tự này thỏa mọi khóa ngoại
             with cur.copy(f"COPY demo.{table} ({cols}) FROM STDIN") as copy:
                 for row in data.tables[table]:
                     copy.write_row(row)
-        for table in ("cua_hang", "san_pham", "don_hang", "chi_tiet_don_hang", "thanh_toan", "danh_gia"):
+        for table in ("cua_hang", "san_pham", "ma_giam_gia", "don_hang", "chi_tiet_don_hang", "thanh_toan", "danh_gia"):
             cur.execute(f"SELECT setval(pg_get_serial_sequence('demo.{table}', 'id'), (SELECT max(id) FROM demo.{table}))")
         cur.execute("SELECT setval('demo.ma_kh_seq', (SELECT max(substr(ma_kh, 3)::bigint) FROM demo.khach_hang))")
         # Tài khoản thật đang trỏ tới cửa hàng / mã khách vừa bị xóa: gỡ liên kết, nếu không người sau

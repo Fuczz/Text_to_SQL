@@ -67,6 +67,7 @@ function Checkout({ a }: { a: Account }) {
   const key = JSON.stringify([request, address?.tinh_thanh]);
   const { data: quote, error: quoteError, retry } = useLoad(key, async () =>
     cart.length ? getQuote({ ...request, tinh_thanh: address?.tinh_thanh }) : null,
+    { fresh: true },
   );
   const { data: vouchers } = useLoad("vouchers", getVouchers);
 

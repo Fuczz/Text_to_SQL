@@ -9,7 +9,7 @@ import Icon from "@/components/Icon";
 import { useAccount } from "@/lib/account";
 import { useCart } from "@/lib/cart";
 
-const WORK = ["/kenh-nguoi-ban", "/quan-ly"];
+const WORK = ["/kenh-nguoi-ban"];
 /** Trang có thanh mua riêng ở đáy thì không hiện thanh điều hướng của điện thoại. */
 const OWN_BAR = ["/gio-hang", "/thanh-toan", "/san-pham"];
 const under = (path: string, list: string[]) => list.some((p) => path === p || path.startsWith(`${p}/`));
@@ -39,7 +39,7 @@ function Tabs({ path }: { path: string }) {
   );
 }
 
-/** Trang mua sắm có đầu trang và chân trang; Kênh người bán và Quản lý sàn là khu làm việc có khung riêng (Workspace). */
+/** Trang mua sắm có đầu trang và chân trang; Kênh người bán là khu làm việc có khung riêng (Workspace). */
 export default function Chrome({ children }: { children: ReactNode }) {
   const path = usePathname();
   if (under(path, WORK)) return <main className="flex min-h-dvh flex-1 flex-col">{children}</main>;

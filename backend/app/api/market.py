@@ -9,6 +9,7 @@ An toàn:
 """
 from __future__ import annotations
 
+import time
 from typing import Annotated, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -19,12 +20,21 @@ from sqlalchemy.exc import IntegrityError
 from ai.types import UserContext
 from backend.app.api.shop import clear_cache
 from backend.app.auth import get_current_user
-from backend.app.db import _json_value, app_engine
+from backend.app.config import settings
+from backend.app.db import _json_value, app_engine, many, quick
 
 router = APIRouter(prefix="/shop", tags=["market"])
 
 NOW = "(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')"
-FREESHIP_FROM = 300_000
+TRA_HANG_TRONG = 7   # ngày, tính từ lúc giao xong
+LY_DO_TRA = ["Hàng lỗi, hư hỏng", "Giao sai sản phẩm", "Thiếu hàng", "Không đúng mô tả"]
+# Cài đặt sàn: admin đổi được ở web quản trị (bảng app.cai_dat); chưa đổi thì dùng các số này.
+DEFAULT_SETTINGS = {
+    "mien_phi_giao_tu": 300_000,
+    "phi_giao_cung_tinh": 15_000,
+    "phi_giao_khac_tinh": 30_000,
+    "cau_hoi_moi_ngay": settings.daily_question_limit,
+}
 LY_DO_HUY_KHACH = ["Khách đổi ý", "Đặt nhầm sản phẩm", "Giao quá lâu", "Tìm được giá tốt hơn"]
 
 Ten = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
@@ -71,10 +81,22 @@ def require_buyer(user: UserContext = Depends(get_current_user)) -> UserContext:
     return user
 
 
-def shipping_fee(net: int, same_province: bool) -> int:
-    if net >= FREESHIP_FROM:
+SETTINGS_QUERY: tuple[str, dict] = ("SELECT khoa, gia_tri FROM app.cai_dat", {})
+
+
+def load_settings(conn: Connection) -> dict[str, int]:
+    return merge_settings(rows(conn, SETTINGS_QUERY[0]))
+
+
+def merge_settings(found: list[dict[str, Any]]) -> dict[str, int]:
+    saved = {r["khoa"]: int(r["gia_tri"]) for r in found}
+    return {k: saved.get(k, v) for k, v in DEFAULT_SETTINGS.items()}
+
+
+def shipping_fee(net: int, same_province: bool, cfg: dict[str, int]) -> int:
+    if net >= cfg["mien_phi_giao_tu"]:
         return 0
-    return 15_000 if same_province else 30_000
+    return cfg["phi_giao_cung_tinh"] if same_province else cfg["phi_giao_khac_tinh"]
 
 
 def voucher_discount(v: dict[str, Any], subtotal: int) -> int:
@@ -117,11 +139,35 @@ def cancel(conn: Connection, d: dict, reason: str) -> None:
         raise err(status.HTTP_409_CONFLICT, f"Đơn đang ở trạng thái “{d['trang_thai']}”, không hủy được nữa")
     conn.execute(text("UPDATE demo.don_hang SET trang_thai = 'Đã hủy', ly_do_huy = :l WHERE id = :id"),
                  {"l": reason, "id": d["id"]})
+    restock(conn, d["id"])
+    refund(conn, d)
+
+
+def update_tier(conn: Connection, ma_kh: str) -> None:
+    """Hạng thành viên theo tổng chi tiêu, cùng mốc với data/seed/seed.py."""
+    conn.execute(
+        text(
+            """
+            UPDATE demo.khach_hang k SET hang_thanh_vien = CASE WHEN t.tong >= 60000000 THEN 'Kim cương'
+              WHEN t.tong >= 25000000 THEN 'Vàng' WHEN t.tong >= 6000000 THEN 'Bạc' ELSE 'Đồng' END
+            FROM (SELECT SUM(tien_hang - giam_gia) AS tong FROM demo.don_hang
+                  WHERE ma_kh = :m AND trang_thai = 'Đã giao') t
+            WHERE k.ma_kh = :m
+            """
+        ),
+        {"m": ma_kh},
+    )
+
+
+def restock(conn: Connection, order_id: int) -> None:
     conn.execute(
         text("UPDATE demo.san_pham sp SET ton_kho = ton_kho + ct.so_luong FROM demo.chi_tiet_don_hang ct"
              " WHERE ct.don_hang_id = :id AND sp.id = ct.san_pham_id"),
-        {"id": d["id"]},
+        {"id": order_id},
     )
+
+
+def refund(conn: Connection, d: dict) -> None:
     paid = conn.execute(text("SELECT COALESCE(SUM(so_tien), 0) FROM demo.thanh_toan WHERE don_hang_id = :id"),
                         {"id": d["id"]}).scalar_one()
     if paid > 0:
@@ -138,18 +184,59 @@ def deliver(conn: Connection, d: dict) -> None:
     )
     if d["phuong_thuc_thanh_toan"] == "COD":
         add_payment(conn, d["id"], int(d["tong_thanh_toan"]), "COD", "Thanh toán")
-    conn.execute(   # hạng thành viên theo tổng chi tiêu, cùng mốc với data/seed/seed.py
-        text(
-            """
-            UPDATE demo.khach_hang k SET hang_thanh_vien = CASE WHEN t.tong >= 60000000 THEN 'Kim cương'
-              WHEN t.tong >= 25000000 THEN 'Vàng' WHEN t.tong >= 6000000 THEN 'Bạc' ELSE 'Đồng' END
-            FROM (SELECT SUM(tien_hang - giam_gia) AS tong FROM demo.don_hang
-                  WHERE ma_kh = :m AND trang_thai = 'Đã giao') t
-            WHERE k.ma_kh = :m
-            """
-        ),
-        {"m": d["ma_kh"]},
+    update_tier(conn, d["ma_kh"])
+
+
+def accept_return(conn: Connection, d: dict) -> None:
+    """Nhận lại hàng: đơn thành 'Trả hàng', hàng về kho, hoàn toàn bộ số tiền khách đã trả (mô phỏng)."""
+    if d["trang_thai"] != "Đã giao":
+        raise err(status.HTTP_409_CONFLICT, f"Đơn đang ở trạng thái “{d['trang_thai']}”, không trả hàng được")
+    conn.execute(text("UPDATE demo.don_hang SET trang_thai = 'Trả hàng' WHERE id = :id"), {"id": d["id"]})
+    restock(conn, d["id"])
+    refund(conn, d)
+    update_tier(conn, d["ma_kh"])
+
+
+def decide_return(conn: Connection, request_id: Any, accept: bool, reply: Optional[str], by: str, store: Optional[int]) -> dict:
+    """Dùng chung cho người bán (store = cửa hàng của họ) và admin (store = None, xem được mọi yêu cầu)."""
+    r = one(
+        conn,
+        "SELECT y.id, y.trang_thai AS yeu_cau, d.id AS don_hang_id, d.ma_don, d.cua_hang_id FROM app.yeu_cau_tra_hang y"
+        " JOIN demo.don_hang d ON d.id = y.don_hang_id WHERE y.id = :id"
+        " AND (CAST(:c AS int) IS NULL OR d.cua_hang_id = :c) FOR UPDATE OF y",
+        id=request_id, c=store,
     )
+    if r is None:
+        raise err(status.HTTP_404_NOT_FOUND, "Không tìm thấy yêu cầu trả hàng")
+    if r["yeu_cau"] != "Chờ xử lý":
+        raise err(status.HTTP_409_CONFLICT, f"Yêu cầu này đã được xử lý: {r['yeu_cau']}")
+    if not accept and not reply:
+        raise err(status.HTTP_400_BAD_REQUEST, "Hãy ghi lý do từ chối để khách biết")
+    if accept:
+        accept_return(conn, lock_order(conn, r["don_hang_id"], store=r["cua_hang_id"]))
+    conn.execute(
+        text("UPDATE app.yeu_cau_tra_hang SET trang_thai = :t, phan_hoi = :p, xu_ly_luc = now(), xu_ly_boi = :b WHERE id = :id"),
+        {"t": "Chấp nhận" if accept else "Từ chối", "p": reply or None, "b": by, "id": request_id},
+    )
+    return r
+
+
+_config: tuple[float, dict[str, int]] = (0.0, {})
+
+
+def forget_config() -> None:
+    global _config
+    _config = (0.0, {})
+
+
+@router.get("/config")
+def public_config() -> dict:
+    """Phí giao hàng để trang cửa hàng hiển thị; số tiền thật luôn tính lại lúc đặt."""
+    global _config
+    if not _config[1] or time.monotonic() - _config[0] > 60:
+        with quick(app_engine) as conn:
+            _config = (time.monotonic(), load_settings(conn))
+    return {k: v for k, v in _config[1].items() if k != "cau_hoi_moi_ngay"}
 
 
 # ---------------------------------------------------------------- tài khoản
@@ -177,30 +264,25 @@ def _save_address(conn: Connection, user: UserContext, a: AddressIn) -> None:
 
 @router.get("/account")
 def account(user: UserContext = Depends(get_current_user)) -> dict:
-    with app_engine.begin() as conn:
-        if user.role == "khach_hang":
+    if user.role == "khach_hang" and not user.ma_kh:
+        with app_engine.begin() as conn:
             ensure_customer(conn, user)
-        info = one(
+    me = {"u": user.user_id}
+    with quick(app_engine) as conn:
+        info, address, application = many(
             conn,
-            """
+            ("""
             SELECT p.full_name, p.role, p.cua_hang_id, p.ma_kh, u.email, c.ten_cua_hang, k.hang_thanh_vien, k.ngay_dang_ky
             FROM app.profiles p JOIN auth.users u ON u.id = p.user_id
             LEFT JOIN demo.cua_hang c ON c.id = p.cua_hang_id
             LEFT JOIN demo.khach_hang k ON k.ma_kh = p.ma_kh
             WHERE p.user_id = :u
-            """,
-            u=user.user_id,
+            """, me),
+            ("SELECT nguoi_nhan, so_dien_thoai, tinh_thanh, dia_chi FROM app.dia_chi WHERE user_id = :u", me),
+            ("SELECT ten_cua_hang, tinh_thanh, gioi_thieu, trang_thai, ly_do, created_at FROM app.don_mo_cua_hang"
+            " WHERE user_id = :u ORDER BY created_at DESC LIMIT 1", me),
         )
-        info["dia_chi"] = one(
-            conn, "SELECT nguoi_nhan, so_dien_thoai, tinh_thanh, dia_chi FROM app.dia_chi WHERE user_id = :u", u=user.user_id
-        )
-        info["don_mo_cua_hang"] = one(
-            conn,
-            "SELECT ten_cua_hang, tinh_thanh, gioi_thieu, trang_thai, ly_do, created_at FROM app.don_mo_cua_hang"
-            " WHERE user_id = :u ORDER BY created_at DESC LIMIT 1",
-            u=user.user_id,
-        )
-    return info
+    return {**info[0], "dia_chi": address[0] if address else None, "don_mo_cua_hang": application[0] if application else None}
 
 
 class AccountIn(BaseModel):
@@ -254,18 +336,21 @@ def _price_cart(conn: Connection, body: QuoteIn, tinh: Optional[str], own_store:
     products = rows(
         conn,
         "SELECT sp.id, sp.ten_san_pham, sp.gia_niem_yet, sp.ton_kho, sp.trang_thai, sp.cua_hang_id, sp.hinh_anh[1] AS anh,"
-        " c.ten_cua_hang, c.loai AS loai_cua_hang, c.tinh_thanh FROM demo.san_pham sp"
+        " c.ten_cua_hang, c.loai AS loai_cua_hang, c.tinh_thanh, c.trang_thai AS tt_cua_hang FROM demo.san_pham sp"
         " JOIN demo.cua_hang c ON c.id = sp.cua_hang_id WHERE sp.id = ANY(:ids) ORDER BY sp.id"
         + (" FOR UPDATE OF sp" if lock else ""),
         ids=list(want),
     )
     if len(products) != len(want):
         raise err(status.HTTP_409_CONFLICT, "Có sản phẩm không còn tồn tại. Hãy xóa khỏi giỏ rồi thử lại.")
+    cfg = load_settings(conn)
     groups: dict[int, dict] = {}
     for p in products:
         sl = want[p["id"]]
         if p["trang_thai"] != "Đang bán":
             raise err(status.HTTP_409_CONFLICT, f"“{p['ten_san_pham']}” đã ngừng bán")
+        if p["tt_cua_hang"] != "Hoạt động":
+            raise err(status.HTTP_409_CONFLICT, f"{p['ten_cua_hang']} đang tạm ngừng nhận đơn")
         if p["ton_kho"] < sl:
             raise err(status.HTTP_409_CONFLICT, f"“{p['ten_san_pham']}” chỉ còn {p['ton_kho']} sản phẩm")
         if p["cua_hang_id"] == own_store:
@@ -287,8 +372,9 @@ def _price_cart(conn: Connection, body: QuoteIn, tinh: Optional[str], own_store:
         if code:
             v = one(
                 conn,
-                "SELECT id, ma_code, loai, gia_tri, giam_toi_da, don_toi_thieu, cua_hang_id FROM demo.ma_giam_gia"
-                f" WHERE upper(ma_code) = :c AND {NOW}::date BETWEEN ngay_bat_dau AND ngay_ket_thuc",
+                "SELECT id, ma_code, loai, gia_tri, giam_toi_da, don_toi_thieu, cua_hang_id, so_luot_toi_da FROM demo.ma_giam_gia"
+                f" WHERE upper(ma_code) = :c AND dang_bat AND {NOW}::date BETWEEN ngay_bat_dau AND ngay_ket_thuc"
+                + (" FOR UPDATE" if lock else ""),   # khóa mã để hai người không cùng lấy lượt cuối
                 c=code,
             )
             if v is None:
@@ -297,10 +383,15 @@ def _price_cart(conn: Connection, body: QuoteIn, tinh: Optional[str], own_store:
                 g["loi_ma"] = f"Mã {code} của cửa hàng khác"
             elif g["tien_hang"] < v["don_toi_thieu"]:
                 g["loi_ma"] = f"Mã {code} cần đơn từ {int(v['don_toi_thieu']):,}đ".replace(",", ".")
+            elif v["so_luot_toi_da"] is not None and v["so_luot_toi_da"] <= sum(
+                h["ma_giam_gia_id"] == v["id"] for h in groups.values() if h.get("ma_giam_gia_id")
+            ) + one(conn, "SELECT count(*) AS n FROM demo.don_hang WHERE ma_giam_gia_id = :v AND trang_thai <> 'Đã hủy'",
+                    v=v["id"])["n"]:
+                g["loi_ma"] = f"Mã {code} đã hết lượt dùng"
             else:
                 g |= {"ma_giam_gia_id": v["id"], "ma_giam_gia": v["ma_code"],
                       "giam_gia": voucher_discount(v, g["tien_hang"])}
-        g["phi_van_chuyen"] = shipping_fee(g["tien_hang"] - g["giam_gia"], bool(tinh) and tinh == g["tinh_thanh"])
+        g["phi_van_chuyen"] = shipping_fee(g["tien_hang"] - g["giam_gia"], bool(tinh) and tinh == g["tinh_thanh"], cfg)
         g["tong_thanh_toan"] = g["tien_hang"] - g["giam_gia"] + g["phi_van_chuyen"]
     return list(groups.values())
 
@@ -308,7 +399,7 @@ def _price_cart(conn: Connection, body: QuoteIn, tinh: Optional[str], own_store:
 @router.post("/quote")
 def quote(body: QuoteIn, user: UserContext = Depends(require_buyer)) -> dict:
     """Tính thử tiền trước khi đặt, cùng công thức với lúc đặt thật."""
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         groups = _price_cart(conn, body, body.tinh_thanh, user.cua_hang_id, lock=False)
     return {"cua_hang": groups, "tong": sum(g["tong_thanh_toan"] for g in groups)}
 
@@ -379,6 +470,41 @@ def order_received(order_id: int, user: UserContext = Depends(require_buyer)) ->
         deliver(conn, lock_order(conn, order_id, ma_kh=user.ma_kh or ""))
     clear_cache()
     return {"status": "ok"}
+
+
+class ReturnIn(BaseModel):
+    ly_do: str
+    mo_ta: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+@router.post("/orders/{order_id}/return", status_code=status.HTTP_201_CREATED)
+def ask_return(order_id: int, body: ReturnIn, user: UserContext = Depends(require_buyer)) -> dict:
+    if body.ly_do not in LY_DO_TRA:
+        raise err(status.HTTP_400_BAD_REQUEST, "Lý do trả hàng không hợp lệ")
+    try:
+        with app_engine.begin() as conn:
+            d = lock_order(conn, order_id, ma_kh=user.ma_kh or "")
+            if d["trang_thai"] != "Đã giao":
+                raise err(status.HTTP_409_CONFLICT, "Chỉ trả hàng được khi đơn đã giao")
+            if not one(conn, f"SELECT 1 AS co FROM demo.van_chuyen WHERE don_hang_id = :d AND ngay_giao_thuc_te >= {NOW}::date - :n",
+                       d=order_id, n=TRA_HANG_TRONG):
+                raise err(status.HTTP_409_CONFLICT, f"Đã quá {TRA_HANG_TRONG} ngày kể từ khi nhận hàng")
+            conn.execute(text("INSERT INTO app.yeu_cau_tra_hang (don_hang_id, ly_do, mo_ta) VALUES (:d, :l, :m)"),
+                         {"d": order_id, "l": body.ly_do, "m": body.mo_ta or None})
+    except IntegrityError as exc:
+        raise err(status.HTTP_409_CONFLICT, "Đơn này đã có yêu cầu trả hàng") from exc
+    return {"status": "ok"}
+
+
+@router.get("/returns")
+def my_returns(user: UserContext = Depends(get_current_user)) -> list[dict]:
+    with quick(app_engine) as conn:
+        return rows(
+            conn,
+            "SELECT y.don_hang_id, y.ly_do, y.mo_ta, y.trang_thai, y.phan_hoi, y.created_at FROM app.yeu_cau_tra_hang y"
+            " JOIN demo.don_hang d ON d.id = y.don_hang_id WHERE d.ma_kh = :m",
+            m=user.ma_kh or "",
+        )
 
 
 class ReviewIn(BaseModel):
