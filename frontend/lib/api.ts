@@ -8,6 +8,7 @@ import type {
   HistoryItem,
   LogItem,
   Me,
+  Metric,
   Pin,
   ResultData,
   Role,
@@ -80,7 +81,7 @@ export const getAdminLogs = () => request<LogItem[]>("/admin/logs");
 export const getSemanticLayer = () => request<SemanticLayer>("/semantic-layer");
 
 /** Các bước backend báo về trong lúc trả lời (ask_service.ask). */
-export type AskStep = "viet_sql" | "kiem_duyet" | "chay" | "sua_loi" | "doc_ket_qua";
+export type AskStep = "lap_ke_hoach" | "phan_tich" | "viet_sql" | "kiem_duyet" | "chay" | "sua_loi" | "doc_ket_qua";
 
 /** Hỏi và nhận tiến trình từng bước. Cùng conversationId thì câu sau hiểu được câu trước. */
 export async function ask(question: string, conversationId: string | undefined, onStep: (s: AskStep) => void): Promise<AskResponse> {
@@ -109,6 +110,15 @@ export async function ask(question: string, conversationId: string | undefined, 
     }
   }
 }
+
+export const analyse = (body: {
+  metric: Metric;
+  current: [string, string];
+  baseline: [string, string];
+  shop: string | null;
+  province: string | null;
+  channel: string | null;
+}) => write<AskResponse>("POST", "/analysis", body);
 
 export const runSql = (sql: string, question: string) => write<AskResponse>("POST", "/sql", { sql, question });
 

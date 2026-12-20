@@ -33,6 +33,7 @@ class AskResponse(BaseModel):
     insight: Optional[str] = None               # nhận xét bằng lời, tính từ kết quả
     anomalies: list[dict[str, Any]] = []        # điểm lệch hẳn mức thường
     suggestions: list[str] = []                 # câu có thể hỏi tiếp
+    analysis: Optional[dict[str, Any]] = None   # có khi câu hỏi là "vì sao" (services/analysis.py)
     approval_tables: list[str] = []             # bảng nhạy cảm khiến câu này phải chờ duyệt
     meta: dict[str, Any] = {}
 

@@ -32,12 +32,56 @@ export interface ResultData {
   anomalies?: Anomaly[];
 }
 
+export type Metric = "doanh_thu" | "so_don" | "ty_le_huy" | "ty_le_tra_hang" | "ty_le_tre_han";
+export interface AnalysisPeriod {
+  from: string; // YYYY-MM
+  to: string;
+  name: string;
+  days: number;
+}
+export interface AnalysisFactor {
+  name: string;
+  unit: string;
+  before: number;
+  after: number;
+  contribution: number;
+}
+export interface AnalysisGroup {
+  name: string;
+  before: number;
+  after: number;
+  contribution: number;
+  excess: number;
+  standout: boolean;
+  dominant: boolean;
+}
+/** Phân tích nguyên nhân (backend/app/services/analysis.py). */
+export interface Analysis {
+  metric: Metric;
+  metric_label: string;
+  unit: string;
+  scope: string[];
+  shop: string | null;
+  province: string | null;
+  channel: string | null;
+  current: AnalysisPeriod;
+  baseline: AnalysisPeriod;
+  total: { before: number; after: number; change: number; ordinary: boolean };
+  factors: AnalysisFactor[];
+  dimensions: { name: string; note: string | null; change: number; more: number; groups: AnalysisGroup[] }[];
+  days: { period: "now" | "then"; day: number; value: number }[];
+  notes: string[];
+  queries: string[];
+  conclusion: string[];
+}
+
 export interface AskResponse extends ResultData {
   query_id: string | null;
   status: AskStatus;
   clarification: string | null;
   explanation: string | null;
   suggestions?: string[];
+  analysis?: Analysis | null;
   approval_tables?: string[];
   meta: Record<string, unknown>;
 }

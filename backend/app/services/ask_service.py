@@ -12,12 +12,12 @@ from typing import Any, Callable, Optional
 
 from sqlalchemy import text
 
-from ai import pipeline, semantic
+from ai import analyze, pipeline, semantic
 from ai.types import AIResult, Turn, UserContext
 from backend.app.config import settings
 from backend.app.db import QueryError, TooExpensive, app_engine, quick
 from backend.app.schemas import AskResponse
-from backend.app.services import cache, insight, runner
+from backend.app.services import analysis, cache, insight, runner
 
 log = logging.getLogger("backend.ask")
 
@@ -108,9 +108,56 @@ def _read(outcome: runner.Outcome, chart: Optional[dict]) -> dict[str, Any]:
     }
 
 
+def explain_change(plan: analyze.Plan, question: str, user: UserContext, conversation_id: Optional[str] = None,
+                   meta: Optional[dict[str, Any]] = None, started: Optional[float] = None) -> AskResponse:
+    """Chạy phân tích nguyên nhân theo kế hoạch đã có. Không gọi AI ở bước này."""
+    started = started or time.perf_counter()
+    reason: Optional[str] = None
+    try:
+        outcome, result = analysis.run(plan, user)
+        queries = len(result["queries"])
+        fields: dict[str, Any] = {
+            "status": "ok", "sql": outcome.sql, "columns": outcome.columns, "rows": outcome.rows, "analysis": result,
+            "explanation": " ".join(result["conclusion"]), "suggestions": analysis.follow_ups(result), "warnings": result["notes"]}
+    except analysis.CannotAnalyse as exc:
+        queries, fields = 0, {"status": "needs_clarification", "clarification": str(exc)}
+    except (runner.Blocked, runner.NeedsApproval, TooExpensive) as exc:
+        reason = str(exc)
+        queries, fields = 0, {"status": "blocked", "explanation": f"Không phân tích được với quyền của bạn: {exc}"}
+    except QueryError as exc:
+        log.warning("Phân tích nguyên nhân lỗi SQL: %s", exc)
+        queries, fields = 0, {"status": "error", "explanation": "Không chạy được phân tích này. Hãy thử kỳ khác."}
+    latency = int((time.perf_counter() - started) * 1000)
+    resp = AskResponse(meta={**(meta or {}), "latency_ms": latency, "queries": queries}, **fields)
+    resp.query_id = _log(user, question, resp, 1, latency, reason, conversation_id)
+    return resp
+
+
+def _why(question: str, user: UserContext, history: list[Turn], conversation_id: Optional[str], on_step: Step) -> Optional[AskResponse]:
+    """Trả lời câu "vì sao". None = không phải loại câu này, đi đường viết SQL như thường."""
+    if user.role == "khach_hang" or not analyze.wants_analysis(question, history):
+        return None
+    started = time.perf_counter()
+    on_step("lap_ke_hoach")
+    understood = analyze.understand(question, user, history)
+    if understood is None:
+        return None
+    if understood.plan:
+        on_step("phan_tich")
+        return explain_change(understood.plan, question, user, conversation_id, understood.meta, started)
+    latency = int((time.perf_counter() - started) * 1000)
+    resp = AskResponse(status="error" if understood.error else "needs_clarification", explanation=understood.error,
+                       clarification=understood.clarification, meta={**understood.meta, "latency_ms": latency})
+    resp.query_id = _log(user, question, resp, 1, latency, None, conversation_id)
+    return resp
+
+
 def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
         conversation_id: Optional[str] = None, on_step: Step = lambda _name: None) -> AskResponse:
-    """on_step nhận tên bước đang làm: viet_sql, kiem_duyet, chay, sua_loi, doc_ket_qua."""
+    """on_step nhận tên bước đang làm: viet_sql, kiem_duyet, chay, sua_loi, doc_ket_qua; câu "vì sao" là lap_ke_hoach, phan_tich."""
+    answer = _why(question, user, history or [], conversation_id, on_step)
+    if answer is not None:
+        return answer
     started = time.perf_counter()
     attempts = 1
     usage = _Usage()
@@ -178,7 +225,8 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
     if kept is None and not history:
         cache.answers.put(key, AIResult(status="ok", sql=sql, explanation=result.explanation, chart_hint=result.chart_hint,
                                         suggestions=suggestions, meta={"model": result.meta.get("model")}))
-    return finish(status="ok", sql=outcome.sql, explanation=result.explanation, suggestions=suggestions,
+    why = analysis.ask_why(outcome.sql, outcome.columns, outcome.rows, user)
+    return finish(status="ok", sql=outcome.sql, explanation=result.explanation, suggestions=[why, *suggestions[:2]] if why else suggestions,
                   **_read(outcome, result.chart_hint))
 
 

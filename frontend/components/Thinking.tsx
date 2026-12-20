@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import type { AskStep } from "@/lib/api";
 
 const STEP: Record<AskStep, string> = {
+  lap_ke_hoach: "Đang xác định chỉ số và kỳ so sánh...",
+  phan_tich: "Đang so sánh từng yếu tố và từng nhóm...",
   viet_sql: "Đang hiểu câu hỏi và viết SQL...",
   kiem_duyet: "Đang kiểm duyệt câu SQL...",
   chay: "Đang truy vấn dữ liệu...",

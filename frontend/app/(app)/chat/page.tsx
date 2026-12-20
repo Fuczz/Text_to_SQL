@@ -22,17 +22,17 @@ const SUGGESTIONS: Record<Role, string[]> = {
   admin: [
     "Doanh thu từng tháng năm 2026",
     "Top 5 cửa hàng có doanh thu cao nhất năm 2026",
-    "Cửa hàng nào bán tốt nhất?",
+    "Vì sao tỷ lệ giao trễ tháng 3/2026 giảm?",
   ],
   quan_ly: [
     "Doanh thu theo danh mục cấp 1 trong năm 2026",
     "Tỷ lệ hủy đơn từng tháng của năm 2026",
-    "Đơn vị vận chuyển nào giao trễ nhiều nhất tháng 2/2026?",
+    "Vì sao doanh thu tháng 2/2026 giảm?",
   ],
   nguoi_ban: [
     "Doanh thu cửa hàng tôi theo từng tháng năm 2026",
     "10 sản phẩm bán chạy nhất của cửa hàng tôi",
-    "Sản phẩm nào của tôi bị đánh giá thấp nhất?",
+    "Vì sao doanh thu tháng 11/2026 tăng so với cùng kỳ năm ngoái?",
   ],
   khach_hang: [
     "Tôi đã đặt bao nhiêu đơn hàng?",
@@ -167,7 +167,18 @@ export default function ChatPage() {
                 question={m.question}
                 response={m.response}
                 onAsk={submit}
-                onResult={(response) => setMessages((prev) => [...prev, { id: nextId.current++, question: m.question, response }])}
+                onResult={(response) =>
+                  setMessages((prev) => [
+                    ...prev,
+                    {
+                      id: nextId.current++,
+                      question: response.analysis
+                        ? `${response.analysis.metric_label}: ${response.analysis.current.name} so với ${response.analysis.baseline.name}`
+                        : m.question,
+                      response,
+                    },
+                  ])
+                }
               />
             )}
             {m.error && <p className="frost rise rounded-3xl px-5 py-4 text-danger">{m.error}</p>}

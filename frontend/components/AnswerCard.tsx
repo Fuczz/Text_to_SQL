@@ -2,6 +2,7 @@
 
 import { useId, useState, type CSSProperties, type FormEvent } from "react";
 import { ApprovalForm, ResultActions, SqlPanel } from "@/components/AnswerActions";
+import AnalysisView from "@/components/AnalysisView";
 import ResultView from "@/components/ResultView";
 import { sendFeedback } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -158,7 +159,9 @@ export default function AnswerCard({ question, response, onAsk, onResult }: Prop
 
       {response.status === "error" && <p>{response.explanation}</p>}
 
-      {response.status === "ok" && (
+      {response.analysis && <AnalysisView analysis={response.analysis} onResult={onResult} />}
+
+      {response.status === "ok" && !response.analysis && (
         <>
           {response.explanation && (
             <p className="max-w-[68ch] leading-relaxed">
@@ -170,7 +173,7 @@ export default function AnswerCard({ question, response, onAsk, onResult }: Prop
         </>
       )}
 
-      {response.sql && <SqlPanel sql={response.sql} question={question} onResult={onResult} />}
+      {response.sql && !response.analysis && <SqlPanel sql={response.sql} question={question} onResult={onResult} />}
 
       {onAsk && !!response.suggestions?.length && (
         <div className="text-sm">
@@ -189,6 +192,7 @@ export default function AnswerCard({ question, response, onAsk, onResult }: Prop
         <span className="pt-3">
           {typeof response.meta.latency_ms === "number" && `${response.meta.latency_ms} ms`}
           {typeof response.meta.model === "string" && ` · ${response.meta.model}`}
+          {response.analysis && ` · ${response.analysis.queries.length} truy vấn`}
           {response.meta.answer_from_cache === true && " · dùng lại câu SQL đã có"}
         </span>
         {response.query_id && response.status !== "needs_approval" && (

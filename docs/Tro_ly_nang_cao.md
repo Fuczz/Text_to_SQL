@@ -15,6 +15,7 @@ Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_emai
 | `POST /export` | mọi người | Tải CSV hoặc Excel, tối đa 5.000 dòng |
 | `GET/POST/DELETE /favorites` | mọi người | Câu đã lưu và câu hay hỏi |
 | `GET/POST/DELETE /pins`, `POST /pins/{id}/run`, `PUT /pins/order` | mọi người | Bảng của tôi |
+| `POST /analysis` | admin, quản lý, người bán | Phân tích nguyên nhân với chỉ số và hai kỳ chọn sẵn, không gọi AI |
 | `GET/PUT /reports`, `GET /reports/preview`, `POST /reports/test` | mọi người | Báo cáo qua email cho ô đã ghim |
 | `GET/POST /approvals`, `/{id}/decide`, `/{id}/run` | quản lý xin, admin duyệt | Truy vấn dữ liệu nhạy cảm |
 | `PUT /semantic-layer`, `/versions`, `/versions/{id}/restore`, `/suggest` | admin | Sửa, quay lại bản cũ, nhờ AI viết mô tả |
@@ -31,6 +32,26 @@ Mọi câu SQL, dù do AI viết, sửa tay, đã ghim, xuất file hay đã đ�
 ## Nhận xét và bất thường
 
 Tính bằng công thức trong `backend/app/services/insight.py`, không gọi AI, nên con số luôn khớp bảng và dữ liệu không bị gửi ra ngoài. Điểm bất thường là điểm lệch hẳn trung vị của cả cột (z hiệu chỉnh trên 3,5 và lệch ít nhất 25%, cần từ 6 điểm). Tháng này và hôm nay không đem so sánh vì chưa hết kỳ.
+
+## Phân tích nguyên nhân
+
+Câu hỏi dạng "Vì sao doanh thu tháng 2/2026 giảm?" không đi đường viết SQL. `/ask` và `/ask/stream` trả thêm trường `analysis`; các trường cũ vẫn có, nên web nào chưa biết trường này vẫn hiện được kết luận bằng chữ.
+
+1. **Hiểu câu hỏi** (`ai/analyze.py`): chỉ số nào, kỳ nào so với kỳ nào. Câu quen thuộc đọc bằng luật, không gọi AI. Câu có chữ luật không hiểu (tên cửa hàng, tỉnh thành...) thì nhờ AI. AI không viết SQL và không thấy số liệu.
+2. **Tính** (`backend/app/services/analysis.py`): 3 đến 7 câu SQL viết sẵn, mỗi câu đều qua Guard và quyền của người hỏi. Quản lý chỉ dùng các view tổng hợp theo tháng.
+3. **Kết luận** viết từ kết quả tính, không qua AI.
+
+Năm chỉ số: doanh thu, số đơn, tỷ lệ hủy, tỷ lệ trả hàng, tỷ lệ giao trễ.
+
+Cách tính:
+
+- **Yếu tố** (chỉ doanh thu): số ngày × đơn mỗi ngày × tỷ lệ giao thành công × giá trị mỗi đơn. Tách bằng phương pháp LMDI, các phần cộng lại đúng bằng mức thay đổi.
+- **Nhóm "lệch hẳn mức chung"**: lệch khỏi mức thay đổi chung hơn 3 độ lệch chuẩn và ít nhất 10% tổng thay đổi. Nhờ vậy nhóm lớn không bị nêu tên chỉ vì nó lớn.
+- **Nhóm "gánh phần lớn, ít đơn"**: chiếm từ 40% thay đổi nhưng chưa đủ chắc về thống kê, nên kết luận có kèm lưu ý.
+- **Dao động bình thường**: tổng thay đổi dưới 2 độ lệch chuẩn hoặc dưới 3% thì nói thẳng là chưa đủ căn cứ.
+- **Kỳ chưa hết**: so cùng số ngày đầu của hai kỳ. Quản lý chỉ xem được số theo tháng nên phải chọn kỳ đã trọn tháng.
+
+Giới hạn: chỉ ra thay đổi nằm ở đâu, không chứng minh lý do phía sau. Chưa lọc riêng được theo danh mục hay sản phẩm. Độ lệch chuẩn coi các đơn độc lập với nhau; riêng doanh thu của quản lý phải ước lượng vì không đọc được từng đơn, nên hai vai trò có thể đánh dấu nhóm khác nhau.
 
 ## Báo cáo qua email
 

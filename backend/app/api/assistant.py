@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from typing_extensions import Annotated
 
-from ai import describe, llm_gateway, semantic
+from ai import analyze, describe, llm_gateway, semantic
 from ai.types import UserContext
 from backend.app.api import ops
 from backend.app.api.manage import require_manager
@@ -27,7 +27,7 @@ from backend.app.config import settings
 from backend.app.db import QueryError, app_engine, many, quick, run_readonly
 from backend.app.guard import check_sql
 from backend.app.schemas import AskRequest, AskResponse
-from backend.app.services import ask_service, export, knowledge, reports, runner
+from backend.app.services import analysis, ask_service, export, knowledge, reports, runner
 
 router = APIRouter(tags=["tro-ly"])
 log = logging.getLogger("backend.assistant")
@@ -75,6 +75,28 @@ def ask_stream(req: AskRequest, user: UserContext = Depends(get_current_user)) -
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(send(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------------------------------------------------------------- phân tích nguyên nhân
+
+class AnalysisIn(BaseModel):
+    """Đổi chỉ số hay kỳ so sánh trên màn hình kết quả: không cần AI hiểu lại câu hỏi."""
+    metric: Literal["doanh_thu", "so_don", "ty_le_huy", "ty_le_tra_hang", "ty_le_tre_han"]
+    current: list[str] = Field(min_length=2, max_length=2)
+    baseline: list[str] = Field(min_length=2, max_length=2)
+    shop: Optional[Annotated[str, StringConstraints(max_length=100)]] = None
+    province: Optional[Annotated[str, StringConstraints(max_length=100)]] = None
+    channel: Optional[Annotated[str, StringConstraints(max_length=100)]] = None
+
+
+@router.post("/analysis", response_model=AskResponse)
+def analyse(body: AnalysisIn, user: UserContext = Depends(get_current_user)) -> AskResponse:
+    current, baseline = analyze.valid_period(body.current), analyze.valid_period(body.baseline)
+    if not current or not baseline or not analyze.comparable(current, baseline):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Hai kỳ phải dài bằng nhau, tối đa 12 tháng, và kỳ so sánh phải ở trước.")
+    plan = analyze.Plan(body.metric, current, baseline, body.shop or None, body.province or None, body.channel or None)
+    question = f"Vì sao {analyze.METRICS[body.metric].lower()} {analysis.period_name(current)} thay đổi so với {analysis.period_name(baseline)}?"
+    return ask_service.explain_change(plan, question, user)
 
 
 # ---------------------------------------------------------------- sửa SQL
