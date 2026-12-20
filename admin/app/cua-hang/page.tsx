@@ -74,7 +74,7 @@ export default function StoresPage() {
         unit="cửa hàng"
         empty="Không có cửa hàng nào khớp."
         columns={[
-          { head: "Cửa hàng", cell: (s) => <span><a href={`${SHOP_URL}/cua-hang/${s.id}`} target="_blank" rel="noreferrer" className="font-medium hover:text-brand">{s.ten_cua_hang}</a>{s.loai === "Mall" && <span className="ml-2 rounded-sm border border-brand px-1 text-xs text-brand">Mall</span>}<span className="block text-muted">{s.tinh_thanh}, tham gia {day(s.ngay_tham_gia)}</span></span> },
+          { head: "Cửa hàng", cell: (s) => <span><a href={`${SHOP_URL}/cua-hang?id=${s.id}`} target="_blank" rel="noreferrer" className="font-medium hover:text-brand">{s.ten_cua_hang}</a>{s.loai === "Mall" && <span className="ml-2 rounded-sm border border-brand px-1 text-xs text-brand">Mall</span>}<span className="block text-muted">{s.tinh_thanh}, tham gia {day(s.ngay_tham_gia)}</span></span> },
           { head: "Chủ shop", cell: (s) => s.chu_cua_hang ?? <span className="text-muted">Chưa gắn tài khoản</span> },
           { head: "Đang bán", right: true, cell: (s) => <Link href={`/san-pham?cua_hang=${s.id}`} className="text-brand hover:underline">{num(s.dang_ban)}</Link> },
           { head: "Đơn", right: true, cell: (s) => <Link href={`/don-hang?cua_hang=${s.id}`} className="text-brand hover:underline">{num(s.so_don)}</Link> },

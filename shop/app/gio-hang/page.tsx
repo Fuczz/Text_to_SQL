@@ -43,7 +43,7 @@ export default function CartPage() {
         const sum = list.reduce((s, i) => s + i.gia * i.so_luong, 0);
         return (
           <section key={id} className="card mt-3">
-            <Link href={`/cua-hang/${id}`} className="flex items-center gap-2 border-b border-line px-4 py-3 font-semibold hover:text-brand md:px-5">
+            <Link href={`/cua-hang?id=${id}`} className="flex items-center gap-2 border-b border-line px-4 py-3 font-semibold hover:text-brand md:px-5">
               <Icon name="store" size={17} /> {list[0].cua_hang}
             </Link>
             <ul className="divide-y divide-line">
@@ -52,7 +52,7 @@ export default function CartPage() {
                   <div className="flex min-w-0 gap-3">
                     <Photo src={i.anh} name={i.ten} id={i.id} decorative className="size-20 shrink-0 border border-line p-1" />
                     <div className="min-w-0">
-                      <Link href={`/san-pham/${i.id}`} className="line-clamp-2 hover:text-brand">
+                      <Link href={`/san-pham?id=${i.id}`} className="line-clamp-2 hover:text-brand">
                         {i.ten}
                       </Link>
                       <Price value={i.gia} className="mt-1 block md:hidden" />

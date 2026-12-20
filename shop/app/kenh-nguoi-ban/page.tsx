@@ -36,7 +36,7 @@ function Seller({ a }: { a: Account }) {
             <p className="truncate text-base font-bold">{a.ten_cua_hang}</p>
             <p className="text-xs text-muted">
               {s?.so_sao_tb != null && `${s.so_sao_tb.toLocaleString("vi-VN")} / 5 sao, `}
-              <Link href={`/cua-hang/${a.cua_hang_id}`} className="underline hover:text-brand">
+              <Link href={`/cua-hang?id=${a.cua_hang_id}`} className="underline hover:text-brand">
                 xem cửa hàng
               </Link>
             </p>

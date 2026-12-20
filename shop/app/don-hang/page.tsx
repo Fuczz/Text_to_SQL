@@ -157,7 +157,7 @@ function OrderCard({ o, ret, reload }: { o: Order; ret?: MyReturn; reload: () =>
   return (
     <article className="card">
       <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-        <Link href={`/cua-hang/${o.cua_hang_id}`} className="flex min-w-0 items-center gap-2 font-semibold hover:text-brand">
+        <Link href={`/cua-hang?id=${o.cua_hang_id}`} className="flex min-w-0 items-center gap-2 font-semibold hover:text-brand">
           <Icon name="store" size={17} /> <span className="truncate">{o.ten_cua_hang}</span>
         </Link>
         <span className={`shrink-0 font-semibold ${o.trang_thai === "Đã giao" ? "text-fresh" : o.trang_thai === "Đã hủy" ? "text-muted" : "text-brand"}`}>
@@ -169,7 +169,7 @@ function OrderCard({ o, ret, reload }: { o: Order; ret?: MyReturn; reload: () =>
           <li key={i.san_pham_id} className="flex items-center gap-3 px-4 pt-3 sm:px-5">
             <Photo src={i.anh} name={i.ten_san_pham} id={i.san_pham_id} decorative className="size-18 shrink-0 border border-line p-1" />
             <div className="min-w-0 flex-1">
-              <Link href={`/san-pham/${i.san_pham_id}`} className="line-clamp-2 hover:text-brand">
+              <Link href={`/san-pham?id=${i.san_pham_id}`} className="line-clamp-2 hover:text-brand">
                 {i.ten_san_pham}
               </Link>
               <p className="text-muted">x{i.so_luong}</p>

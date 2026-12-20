@@ -27,7 +27,7 @@ export default function ReviewsPage() {
         empty={hidden ? "Chưa ẩn đánh giá nào." : "Không có đánh giá nào khớp."}
         columns={[
           { head: "Đánh giá", cell: (r) => <span className="block max-w-120"><Stars n={r.so_sao} /><span className="block break-words">{r.noi_dung || <span className="text-muted">Không viết nội dung</span>}</span>{r.phan_hoi && <span className="block text-muted">Cửa hàng trả lời: {r.phan_hoi}</span>}</span> },
-          { head: "Sản phẩm", cell: (r) => <a href={`${SHOP_URL}/san-pham/${r.san_pham_id}`} target="_blank" rel="noreferrer" className="hover:text-brand">{r.ten_san_pham}</a> },
+          { head: "Sản phẩm", cell: (r) => <a href={`${SHOP_URL}/san-pham?id=${r.san_pham_id}`} target="_blank" rel="noreferrer" className="hover:text-brand">{r.ten_san_pham}</a> },
           { head: "Cửa hàng", cell: (r) => r.ten_cua_hang },
           { head: "Khách", cell: (r) => r.ma_kh },
           { head: "Ngày", cell: (r) => day(r.ngay_danh_gia) },

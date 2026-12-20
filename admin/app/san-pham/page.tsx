@@ -36,7 +36,7 @@ export default function ProductsPage() {
         unit="sản phẩm"
         empty={get("loc") === "bi_khoa" ? "Không có sản phẩm nào đang bị khóa." : "Không có sản phẩm nào khớp."}
         columns={[
-          { head: "Sản phẩm", cell: (p) => <span className="flex min-w-60 items-center gap-3"><Thumb src={p.anh} /><span className="min-w-0"><a href={`${SHOP_URL}/san-pham/${p.id}`} target="_blank" rel="noreferrer" className="block hover:text-brand">{p.ten_san_pham}</a><span className="text-muted">{p.ma_sp}</span></span></span> },
+          { head: "Sản phẩm", cell: (p) => <span className="flex min-w-60 items-center gap-3"><Thumb src={p.anh} /><span className="min-w-0"><a href={`${SHOP_URL}/san-pham?id=${p.id}`} target="_blank" rel="noreferrer" className="block hover:text-brand">{p.ten_san_pham}</a><span className="text-muted">{p.ma_sp}</span></span></span> },
           { head: "Cửa hàng", cell: (p) => p.ten_cua_hang },
           { head: "Danh mục", cell: (p) => p.ten_danh_muc },
           { head: "Giá", right: true, cell: (p) => formatVnd(p.gia_niem_yet) },

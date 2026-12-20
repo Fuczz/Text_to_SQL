@@ -1,14 +1,16 @@
-"""Đưa ba web lên Vercel bằng Vercel CLI, không cần nối GitHub. Chạy lại để cập nhật.
+"""Đưa ba web lên Cloudflare Workers dưới dạng web tĩnh. Chạy lại để cập nhật.
 
-    npx vercel login                                         # một lần, đăng nhập trên trình duyệt
-    python scripts/deploy_web.py env  --ten nhom28           # tạo .env.render để dán vào Render
-    python scripts/deploy_web.py web  --ten nhom28 --api https://<tên>.onrender.com
+    npx wrangler login                                       # một lần, đăng nhập trên trình duyệt
+    python scripts/deploy_web.py env --ten nhom28            # tạo .env.render để dán vào Render
+    python scripts/deploy_web.py web --ten nhom28 --api https://<tên>.onrender.com
 
-Giá trị Supabase đọc từ frontend/.env.local (địa chỉ và khóa anon, vốn là khóa công khai). Không gửi gì từ .env lên Vercel.
+--ten là tên miền workers.dev của tài khoản Cloudflare: web có địa chỉ https://tro-ly.<ten>.workers.dev.
+Giá trị Supabase đọc từ frontend/.env.local (địa chỉ và khóa anon, vốn là khóa công khai). Không gửi gì từ .env lên Cloudflare.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -22,7 +24,7 @@ WEBS = {"frontend": "tro-ly", "shop": "cho-may", "admin": "quan-tri"}
 
 
 def addresses(name: str) -> dict[str, str]:
-    return {folder: f"https://{name}-{suffix}.vercel.app" for folder, suffix in WEBS.items()}
+    return {folder: f"https://{suffix}.{name}.workers.dev" for folder, suffix in WEBS.items()}
 
 
 def make_env(name: str) -> None:
@@ -41,39 +43,58 @@ def make_env(name: str) -> None:
     print("Các biến:", ", ".join(values))
 
 
-def vercel(folder: str, *args: str) -> None:
-    done = subprocess.run(["npx", "--yes", "vercel", *args], cwd=ROOT / folder, shell=sys.platform == "win32")
+def run(folder: str, command: str, extra: dict[str, str] | None = None) -> None:
+    done = subprocess.run(command, cwd=ROOT / folder, shell=True, env={**os.environ, "NEXT_TELEMETRY_DISABLED": "1", **(extra or {})})
     if done.returncode:
-        sys.exit(f"Vercel báo lỗi ở {folder}. Đã chạy `npx vercel login` chưa?")
+        sys.exit(f"Lỗi khi chạy `{command}` ở {folder}.")
 
 
-def deploy(name: str, api: str) -> None:
+def build(name: str, api: str) -> None:
+    """Xuất ba web thành file tĩnh trong <web>/out."""
     urls = addresses(name)
     local = dotenv_values(ROOT / "frontend" / ".env.local")
-    values = {"NEXT_PUBLIC_" + k: local.get("NEXT_PUBLIC_" + k) or "" for k in ("SUPABASE_URL", "SUPABASE_ANON_KEY")}
+    values = {k: local.get(k) or "" for k in ("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY")}
     if not all(values.values()):
         sys.exit("frontend/.env.local thiếu địa chỉ Supabase hoặc khóa anon")
     values |= {
         "NEXT_PUBLIC_API_URL": api.rstrip("/"), "NEXT_PUBLIC_USE_MOCK": "false", "NEXT_PUBLIC_ASSISTANT_URL": urls["frontend"],
-        "NEXT_PUBLIC_SHOP_URL": urls["shop"], "NEXT_PUBLIC_ADMIN_URL": urls["admin"]}
-    flags = [x for k, v in values.items() for x in ("--build-env", f"{k}={v}")]
-    for folder, suffix in WEBS.items():
-        print(f"\n== {folder}")
-        vercel(folder, "link", "--yes", "--project", f"{name}-{suffix}")
-        vercel(folder, "deploy", "--prod", "--yes", *flags)
+        "NEXT_PUBLIC_SHOP_URL": urls["shop"], "NEXT_PUBLIC_ADMIN_URL": urls["admin"], "NEXT_STATIC": "1"}
+    for folder in WEBS:
+        print(f"\n== Build {folder}", flush=True)
+        run(folder, "npm run build", values)
+        out = ROOT / folder / "out"
+        # Build trên Windows, Next ghi __next.a/__PAGE__.txt trong khi trang lại xin __next.a.__PAGE__.txt: gộp lại cho đúng tên.
+        for item in [p for p in out.rglob("__next.*/**/*") if p.is_file()]:
+            parts = item.relative_to(out).parts
+            at = next(i for i, x in enumerate(parts) if x.startswith("__next."))
+            item.replace(out.joinpath(*parts[:at], ".".join(parts[at:])))
+        # Tên file trong _next/static đổi theo nội dung nên trình duyệt giữ mãi được.
+        (out / "_headers").write_text("/_next/static/*\n  Cache-Control: public, max-age=31536000, immutable\n", encoding="utf-8")
+        if folder == "shop":
+            (out / "_redirects").write_text(
+                f"/quan-ly {urls['admin']} 302\n/san-pham/:id /san-pham?id=:id 301\n/cua-hang/:id /cua-hang?id=:id 301\n", encoding="utf-8")
+
+
+def deploy(name: str, api: str) -> None:
+    urls = addresses(name)
+    build(name, api)
+    for folder in WEBS:
+        print(f"\n== Đưa {folder} lên Cloudflare", flush=True)
+        run(folder, "npx --yes wrangler deploy")
     print()
     for url in urls.values():
+        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
-            with urllib.request.urlopen(url, timeout=30) as resp:
+            with urllib.request.urlopen(request, timeout=30) as resp:
                 print(url, resp.status)
         except OSError as exc:
-            print(url, "chưa mở được:", exc, "(tên có thể đã có người dùng, hãy chọn --ten khác và sửa CORS_ORIGINS)")
+            print(url, "chưa mở được:", exc, "(tên miền mới tạo có thể cần vài phút; nếu Wrangler in ra địa chỉ khác thì --ten đang sai)")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Đưa web lên mạng")
-    parser.add_argument("viec", choices=["env", "web"])
-    parser.add_argument("--ten", required=True, help="tiền tố tên project, ví dụ nhom28")
+    parser.add_argument("viec", choices=["env", "build", "web"])
+    parser.add_argument("--ten", required=True, help="tên miền workers.dev của tài khoản, ví dụ nhom28")
     parser.add_argument("--api", default="", help="địa chỉ backend trên Render")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?", args.ten):
@@ -82,7 +103,7 @@ def main() -> None:
         return make_env(args.ten)
     if not re.fullmatch(r"https://[A-Za-z0-9.-]+/?", args.api):
         parser.error("--api phải là địa chỉ https của backend")
-    deploy(args.ten, args.api)
+    (build if args.viec == "build" else deploy)(args.ten, args.api)
 
 
 if __name__ == "__main__":

@@ -86,7 +86,7 @@ export default function ReviewsTab() {
           <ul className={`divide-y divide-line ${data ? "" : "opacity-50"}`}>
             {shown.items.map((r) => (
               <li key={r.id} className="p-4 sm:px-5">
-                <Link href={`/san-pham/${r.san_pham_id}`} className="flex items-center gap-2.5 text-muted hover:text-brand">
+                <Link href={`/san-pham?id=${r.san_pham_id}`} className="flex items-center gap-2.5 text-muted hover:text-brand">
                   <Photo src={r.anh} name={r.ten_san_pham} id={r.san_pham_id} decorative className="size-9 shrink-0 border border-line p-0.5" />
                   <span className="truncate">{r.ten_san_pham}</span>
                 </Link>

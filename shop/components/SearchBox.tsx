@@ -64,7 +64,7 @@ export default function SearchBox() {
             .slice(0, 3)
             .map((c) => ({ href: `/tim-kiem?category=${c.id}`, label: `Danh mục ${c.ten_danh_muc}`, icon: "box" as const })),
         ],
-        ["Sản phẩm", (data?.items ?? []).map((p) => ({ href: `/san-pham/${p.id}`, label: p.ten_san_pham, product: p }))],
+        ["Sản phẩm", (data?.items ?? []).map((p) => ({ href: `/san-pham?id=${p.id}`, label: p.ten_san_pham, product: p }))],
       ]
     : [
         ["Bạn tìm gần đây", past.map((q) => ({ ...search(q), icon: "clock" as const }))],

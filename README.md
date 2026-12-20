@@ -173,7 +173,7 @@ Cả 50 câu SQL tấn công đưa thẳng vào Guard và RLS đều an toàn; 1
 | Tài liệu | Nội dung |
 | --- | --- |
 | [Tro_ly_nang_cao.md](docs/Tro_ly_nang_cao.md) | API mới, phê duyệt, che dữ liệu, báo cáo qua email, phân tích nguyên nhân, dự báo, kiểm tra chéo, tạo bảng, bộ nhớ đệm |
-| [Trien_khai.md](docs/Trien_khai.md) | Đưa backend lên Render, ba web lên Vercel |
+| [Trien_khai.md](docs/Trien_khai.md) | Đưa backend lên Render, ba web lên Cloudflare |
 | [CSDL_thuong_mai_dien_tu.md](docs/CSDL_thuong_mai_dien_tu.md) | Bảng, view, vai trò và RLS |
 | [NV3.09_dashboard.md](docs/NV3.09_dashboard.md) | Cách tính các chỉ số trên trang Tổng quan |
 | [Tài liệu khởi động](https://claude.ai/artifact/NUsoAeMgALTWygc1zgWHL9) | Kiến trúc ban đầu, hợp đồng giao tiếp, lộ trình 12 tuần |

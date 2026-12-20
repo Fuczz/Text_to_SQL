@@ -39,7 +39,7 @@ export default function OrdersPage() {
         unit="đơn"
         empty="Không có đơn nào khớp bộ lọc."
         columns={[
-          { head: "Mã đơn", cell: (o) => <Link href={`/don-hang/${o.id}`} className="font-medium text-brand hover:underline">{o.ma_don}</Link> },
+          { head: "Mã đơn", cell: (o) => <Link href={`/don-hang/chi-tiet?id=${o.id}`} className="font-medium text-brand hover:underline">{o.ma_don}</Link> },
           { head: "Đặt lúc", cell: (o) => moment(o.ngay_dat), className: "whitespace-nowrap" },
           { head: "Khách", cell: (o) => <span>{o.khach} <span className="text-muted">{o.ma_kh}</span></span> },
           { head: "Cửa hàng", cell: (o) => o.ten_cua_hang },

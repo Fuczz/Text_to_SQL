@@ -29,7 +29,7 @@ export default function ReturnsPage() {
         unit="yêu cầu"
         empty="Không có yêu cầu trả hàng nào."
         columns={[
-          { head: "Đơn", cell: (r) => <Link href={`/don-hang/${r.don_hang_id}`} className="font-medium text-brand hover:underline">{r.ma_don}</Link> },
+          { head: "Đơn", cell: (r) => <Link href={`/don-hang/chi-tiet?id=${r.don_hang_id}`} className="font-medium text-brand hover:underline">{r.ma_don}</Link> },
           { head: "Gửi lúc", cell: (r) => moment(r.created_at), className: "whitespace-nowrap" },
           { head: "Khách", cell: (r) => r.nguoi_nhan },
           { head: "Cửa hàng", cell: (r) => r.ten_cua_hang },

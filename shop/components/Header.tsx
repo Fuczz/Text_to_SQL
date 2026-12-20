@@ -45,7 +45,7 @@ function CartButton() {
             <ul className="p-2">
               {items.slice(-4).reverse().map((i) => (
                 <li key={i.id}>
-                  <Link href={`/san-pham/${i.id}`} className="flex items-center gap-3 rounded-md p-2 hover:bg-paper">
+                  <Link href={`/san-pham?id=${i.id}`} className="flex items-center gap-3 rounded-md p-2 hover:bg-paper">
                     <Photo src={i.anh} name={i.ten} id={i.id} decorative className="size-12 shrink-0 rounded border border-line p-0.5" />
                     <span className="line-clamp-2 flex-1 leading-5">{i.ten}</span>
                     <span className="shrink-0 text-right">

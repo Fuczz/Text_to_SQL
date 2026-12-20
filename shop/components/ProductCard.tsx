@@ -67,7 +67,7 @@ export default function ProductCard({ p, rank }: { p: Product; rank?: number }) 
       </div>
       <div className="flex flex-1 flex-col px-3 pt-2 pb-3">
         <h3 className="line-clamp-2 min-h-10 leading-5">
-          <Link href={`/san-pham/${p.id}`} className="after:absolute after:inset-0">
+          <Link href={`/san-pham?id=${p.id}`} className="after:absolute after:inset-0">
             {p.loai_cua_hang === "Mall" && (
               <span className="mr-1.5 align-[1px]">
                 <MallBadge />

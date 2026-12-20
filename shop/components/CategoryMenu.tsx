@@ -17,7 +17,7 @@ function Flyout({ id, name }: { id: number; name: string }) {
       <ul className="grid grid-cols-4 gap-4" aria-busy={!data}>
         {(best?.items ?? []).map((p) => (
           <li key={p.id}>
-            <Link href={`/san-pham/${p.id}`} className="group block text-[0.8125rem] leading-4.5">
+            <Link href={`/san-pham?id=${p.id}`} className="group block text-[0.8125rem] leading-4.5">
               <span className="photo-tile block rounded-md border border-line">
                 <Photo src={p.anh} name={p.ten_san_pham} id={p.id} decorative className="aspect-square w-full p-2" />
               </span>

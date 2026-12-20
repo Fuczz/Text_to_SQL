@@ -131,7 +131,7 @@ function Deals() {
     <Shelf title="Đang giảm mạnh" href="/tim-kiem?sale=1&sort=giam_gia">
       <div className={GRID}>
         {top ? (
-          <Link href={`/san-pham/${top.id}`} className="card group relative col-span-2 flex flex-col overflow-hidden hover:shadow-lg lg:row-span-2">
+          <Link href={`/san-pham?id=${top.id}`} className="card group relative col-span-2 flex flex-col overflow-hidden hover:shadow-lg lg:row-span-2">
             <span className="photo-tile block min-h-56 flex-1 lg:min-h-0">
               <Photo src={top.anh} name={top.ten_san_pham} id={top.id} decorative className="absolute inset-x-0 top-0 h-[calc(100%-9.5rem)] w-full p-6" />
             </span>
@@ -162,7 +162,7 @@ function Malls() {
     <Shelf title="Cửa hàng chính hãng" href="/tim-kiem?mall=1">
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         {data.slice(0, 8).map((m) => (
-          <Link key={m.id} href={`/cua-hang/${m.id}`} className="card group overflow-hidden hover:shadow-lg">
+          <Link key={m.id} href={`/cua-hang?id=${m.id}`} className="card group overflow-hidden hover:shadow-lg">
             <span className="photo-tile grid h-40 grid-cols-[2fr_1fr] grid-rows-2 gap-px bg-line!">
               {(m.anh ?? []).slice(0, 3).map((src, i) => (
                 <span key={src} className={`overflow-hidden bg-white ${i ? "" : "row-span-2"}`}>

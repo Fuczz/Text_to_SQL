@@ -88,7 +88,7 @@ export default function Dashboard({ s, go, ask }: { s: SellerSummary; go: Go; as
             <ol className="mt-3 space-y-3">
               {s.ban_chay.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/san-pham/${p.id}`} className="group flex items-center gap-3">
+                  <Link href={`/san-pham?id=${p.id}`} className="group flex items-center gap-3">
                     <Photo src={p.anh} name={p.ten_san_pham} id={p.id} decorative className="size-11 shrink-0 rounded border border-line p-0.5" />
                     <span className="line-clamp-2 min-w-0 flex-1 leading-5 group-hover:text-brand">{p.ten_san_pham}</span>
                     <span className="shrink-0 text-right">

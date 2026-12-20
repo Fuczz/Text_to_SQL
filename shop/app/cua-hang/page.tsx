@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import Catalog from "@/components/Catalog";
 import Photo from "@/components/Photo";
@@ -12,7 +12,7 @@ const MONTH = new Intl.DateTimeFormat("vi-VN", { month: "numeric", year: "numeri
 const NUM = new Intl.NumberFormat("vi-VN");
 
 export default function StorePage() {
-  const id = Number(useParams<{ id: string }>().id);
+  const id = Number(useSearchParams().get("id"));
   const { data: s, error, retry } = useLoad(`store${id}`, () => getStore(id));
   const { data: top } = useLoad(`storetop${id}`, () => getProducts({ store: id, page_size: 6 }));
   useTitle(s?.ten_cua_hang);

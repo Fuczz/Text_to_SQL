@@ -1,5 +1,5 @@
 # Backend trên Render: New → Blueprint → chọn repo này. Render hỏi giá trị các biến "sync: false" lúc tạo; không ghi key vào file.
-# Ba web đặt trên Vercel, xem docs/Trien_khai.md.
+# Ba web đặt trên Cloudflare, xem docs/Trien_khai.md.
 services:
   - type: web
     name: text2sql-api

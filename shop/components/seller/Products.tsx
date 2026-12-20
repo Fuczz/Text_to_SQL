@@ -272,7 +272,7 @@ export default function ProductsTab({ editing, setEditing }: { editing: Editing;
                       <span className="flex items-center gap-3">
                         <Photo src={p.hinh_anh[0]} name={p.ten_san_pham} id={p.id} decorative className={`size-14 shrink-0 rounded border border-line p-0.5 ${p.trang_thai !== "Đang bán" ? "opacity-50" : ""}`} />
                         <span className="min-w-0">
-                          <Link href={`/san-pham/${p.id}`} className="line-clamp-2 leading-5 font-medium hover:text-brand">
+                          <Link href={`/san-pham?id=${p.id}`} className="line-clamp-2 leading-5 font-medium hover:text-brand">
                             {p.ten_san_pham}
                           </Link>
                           <span className="text-xs text-muted">

@@ -1,8 +1,10 @@
 # Triển khai lên mạng
 
-Backend đặt trên Render, ba web đặt trên Vercel, CSDL vẫn là Supabase. Làm đúng thứ tự dưới đây.
+Backend đặt trên Render, ba web đặt trên Cloudflare Workers (web tĩnh, miễn phí), CSDL vẫn là Supabase. Làm đúng thứ tự dưới đây.
 
-Chọn một tên ngắn dùng chung, ví dụ `nhom28`. Ba web sẽ có địa chỉ `nhom28-tro-ly`, `nhom28-cho-may`, `nhom28-quan-tri` (đuôi `.vercel.app`).
+Backend không đặt trên Cloudflare vì gói miễn phí của Cloudflare không chạy được container Python (Containers cần gói Workers Paid).
+
+Tên miền: mỗi tài khoản Cloudflare có một tên miền `<tên>.workers.dev`, đặt ở dashboard → **Workers & Pages**. Ví dụ chọn `nhom28` thì ba web là `tro-ly.nhom28.workers.dev`, `cho-may.nhom28.workers.dev`, `quan-tri.nhom28.workers.dev`. Các lệnh dưới dùng tên đó ở `--ten`. Làm bước này trước, vì backend cần biết địa chỉ web.
 
 ## 1. Chuẩn bị CSDL
 
@@ -23,17 +25,19 @@ Supabase → SQL Editor, chạy lần lượt các file còn thiếu trong `supa
 
 Chủ repo có thể dùng **New → Blueprint** thay cho bước 2 và 3; Render đọc `render.yaml` rồi hỏi từng biến.
 
-## 4. Ba web trên Vercel
+## 4. Ba web trên Cloudflare
 
 ```powershell
-npx vercel login
+npx wrangler login
 ```
 
 ```powershell
 python scripts/deploy_web.py web --ten nhom28 --api https://<tên>.onrender.com
 ```
 
-Lệnh chỉ gửi lên Vercel địa chỉ Supabase và khóa `anon` (khóa công khai), không gửi gì từ `.env`. Sửa code thì chạy lại lệnh này. Nếu tên đã có người dùng, chọn tên khác rồi sửa `CORS_ORIGINS` và `ASSISTANT_URL` trên Render.
+Lệnh build cả ba web thành file tĩnh rồi đưa lên. Nó chỉ nhúng địa chỉ Supabase và khóa `anon` (khóa công khai), không dùng gì từ `.env`. Sửa code thì chạy lại lệnh này. Muốn xem thử trước: thay `web` bằng `build`, rồi chạy `npx wrangler dev` trong thư mục của từng web.
+
+Web tĩnh nên trang chi tiết lấy mã từ `?id=` (`/san-pham?id=12`). Địa chỉ kiểu cũ `/san-pham/12` tự chuyển sang địa chỉ mới.
 
 Sau đó:
 

@@ -53,7 +53,7 @@ function Profile({ a }: { a: Account }) {
             <div>
               <dt>Cửa hàng</dt>
               <dd>
-                <Link href={`/cua-hang/${a.cua_hang_id}`} className="text-brand hover:underline">
+                <Link href={`/cua-hang?id=${a.cua_hang_id}`} className="text-brand hover:underline">
                   {a.ten_cua_hang}
                 </Link>
               </dd>

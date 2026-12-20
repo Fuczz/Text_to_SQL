@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Dialog from "@/components/Dialog";
 import Icon from "@/components/Icon";
@@ -205,7 +205,7 @@ function StoreCard({ p }: { p: ProductDetail }) {
           </div>
         ))}
       </dl>
-      <Link href={`/cua-hang/${p.cua_hang_id}`} className="btn mt-5 w-full">
+      <Link href={`/cua-hang?id=${p.cua_hang_id}`} className="btn mt-5 w-full">
         Vào cửa hàng
       </Link>
     </section>
@@ -270,8 +270,13 @@ function Reviews({ p }: { p: ProductDetail }) {
   );
 }
 
+/** Trang sản phẩm. `key` để đổi sang món khác thì số lượng, ảnh đang xem bắt đầu lại từ đầu. */
 export default function ProductPage() {
-  const id = Number(useParams<{ id: string }>().id);
+  const id = Number(useSearchParams().get("id"));
+  return <Product key={id} id={id} />;
+}
+
+function Product({ id }: { id: number }) {
   const { data: p, error, retry } = useLoad(`p${id}`, () => getProduct(id));
   const ship = useConfig();
   useTitle(p?.ten_san_pham);

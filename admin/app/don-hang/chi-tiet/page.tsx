@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, type ReactNode } from "react";
 import ReturnDialog from "@/components/ReturnDialog";
 import { useWork } from "@/components/Shell";
 import { toast } from "@/components/Toast";
@@ -27,7 +27,15 @@ function Facts({ title, rows }: { title: string; rows: [string, ReactNode][] }) 
 }
 
 export default function OrderPage() {
-  const { id } = useParams<{ id: string }>();
+  return (
+    <Suspense fallback={<div aria-label="Đang tải" className="skeleton h-96" />}>
+      <Order />
+    </Suspense>
+  );
+}
+
+function Order() {
+  const id = useSearchParams().get("id");
   const { recount } = useWork();
   const { data: o, error, retry } = useLoad(`order${id}`, () => api.get<OrderDetail>(`/admin/orders/${Number(id)}`));
   const [doing, setDoing] = useState<"huy" | "da_giao" | "tra" | null>(null);
@@ -95,7 +103,7 @@ export default function OrderPage() {
               <li key={p.san_pham_id} className="flex items-center gap-3 px-4 py-2.5">
                 <Thumb src={p.anh} />
                 <span className="min-w-0 flex-1">
-                  <a href={`${SHOP_URL}/san-pham/${p.san_pham_id}`} target="_blank" rel="noreferrer" className="block hover:text-brand">
+                  <a href={`${SHOP_URL}/san-pham?id=${p.san_pham_id}`} target="_blank" rel="noreferrer" className="block hover:text-brand">
                     {p.ten_san_pham}
                   </a>
                   <span className="text-muted">
