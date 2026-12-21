@@ -127,6 +127,7 @@ def run_readonly(sql: str, user: UserContext, max_rows: int) -> tuple[list[dict]
                 cur.execute("SET TRANSACTION READ ONLY")
                 cur.execute(
                     "SELECT set_config('statement_timeout', %s, true),"
+                    " set_config('TimeZone', 'Asia/Ho_Chi_Minh', true),"     # CURRENT_DATE theo ngày Việt Nam, không theo UTC
                     " set_config('app.role', %s, true),"
                     " set_config('app.cua_hang_id', %s, true),"
                     " set_config('app.ma_kh', %s, true)",

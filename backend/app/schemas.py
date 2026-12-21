@@ -4,13 +4,23 @@ from __future__ import annotations
 from typing import Any, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from typing_extensions import Annotated
 
 AskStatus = Literal["ok", "needs_clarification", "needs_approval", "blocked", "error"]
 
 
+def _no_nul(value: str) -> str:
+    if "\x00" in value:        # PostgreSQL không lưu được: câu hỏi vẫn tốn lượt AI mà không vào nhật ký, tức không tính hạn mức
+        raise ValueError("Câu hỏi có ký tự không hợp lệ")
+    return value
+
+
+Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000), AfterValidator(_no_nul)]
+
+
 class AskRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=1000)
+    question: Question
     # UUID do giao diện tự sinh cho mỗi cuộc trò chuyện; gửi lại ở các câu sau để hỏi nối tiếp.
     conversation_id: Optional[UUID] = None
 
@@ -40,6 +50,6 @@ class AskResponse(BaseModel):
 
 
 class FeedbackRequest(BaseModel):
-    query_id: str
+    query_id: UUID
     rating: Literal[1, -1]
     comment: Optional[str] = Field(default=None, max_length=2000)

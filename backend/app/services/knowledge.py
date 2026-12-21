@@ -74,6 +74,8 @@ def problem_with(question: str, sql: str) -> Optional[str]:
         return f"SQL không qua được kiểm duyệt: {guard.reason}"
     if re.search(r"'KH\d{6}'", sql) or re.search(r"cua_hang_id\s*=\s*\d+", sql):
         return "SQL còn chứa mã của một người cụ thể. Thay bằng {ma_kh} hoặc {cua_hang_id}."
+    if re.search(r"\bnam (nay|ngoai|truoc)\b", retrieval.strip_accents(question)) and re.search(r"'20\d\d-|\b20\d\d\b", sql):
+        return "Câu hỏi nói năm nay hoặc năm ngoái nhưng SQL ghi cứng năm, sang năm sẽ sai. Thay bằng {nam_nay}, {nam_ngoai} hoặc {nam_sau}."
     return None
 
 

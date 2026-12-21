@@ -9,6 +9,7 @@ import datetime as dt
 import logging
 import re
 import time
+import unicodedata
 from typing import Any, Callable, Optional
 
 from sqlalchemy import text
@@ -64,13 +65,19 @@ def write_log(user: UserContext, question: str, resp: AskResponse, attempts: int
         return None
 
 
+def _plain(question: str) -> str:
+    """Chỉ bỏ khác biệt vô hại (hoa thường, khoảng trắng, dấu cuối câu). Giữ mọi ký hiệu khác: "giá > 500" khác "giá < 500"."""
+    return " ".join(unicodedata.normalize("NFC", question).lower().split()).rstrip(" ?!.")
+
+
 def _question_key(question: str, user: UserContext) -> tuple:
-    return (" ".join(re.findall(r"\w+", question.lower())), user.role, user.cua_hang_id, user.ma_kh, semantic.version())
+    # Có ngày hôm nay: "năm nay", "hôm qua" trong câu SQL đã nhớ chỉ đúng trong ngày.
+    return (_plain(question), user.role, user.cua_hang_id, user.ma_kh, semantic.version(), semantic.today())
 
 
 def forget_answer(question: str) -> None:
     """Người dùng báo sai: lần sau hỏi lại thì để AI làm lại từ đầu."""
-    words = " ".join(re.findall(r"\w+", question.lower()))
+    words = _plain(question)
     cache.answers.forget(lambda key: key[0] == words)
 
 

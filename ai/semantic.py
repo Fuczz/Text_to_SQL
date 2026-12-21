@@ -1,6 +1,7 @@
 """Đọc semantic layer (data/semantic_layer.yaml) và dựng phần mô tả lược đồ cho prompt."""
 from __future__ import annotations
 
+import datetime as dt
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -9,6 +10,19 @@ from typing import Optional
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+VN = dt.timezone(dt.timedelta(hours=7))
+
+
+def today() -> dt.date:
+    return dt.datetime.now(VN).date()
+
+
+def fill_years(text: str) -> str:
+    """{nam_nay}, {nam_ngoai}, {nam_sau} trong Semantic Layer và câu mẫu → năm thật lúc hỏi."""
+    year = today().year
+    return text.replace("{nam_nay}", str(year)).replace("{nam_ngoai}", str(year - 1)).replace("{nam_sau}", str(year + 1))
 
 
 def _path() -> Path:
@@ -132,4 +146,4 @@ def render_schema(allowed: Optional[list[str]], others: Optional[list[str]] = No
         for k, v in synonyms.items():
             lines.append(f"  - {k} -> {v}")
 
-    return "\n".join(lines).strip()
+    return fill_years("\n".join(lines).strip())

@@ -26,13 +26,12 @@ from backend.app.auth import get_current_user, require_admin
 from backend.app.config import settings
 from backend.app.db import QueryError, app_engine, many, quick, run_readonly
 from backend.app.guard import check_sql
-from backend.app.schemas import AskRequest, AskResponse
-from backend.app.services import analysis, ask_service, boards, crosscheck, export, knowledge, reports, runner
+from backend.app.schemas import AskRequest, AskResponse, Question
+from backend.app.services import analysis, ask_service, boards, crosscheck, export, knowledge, reports, runner, slots
 
 router = APIRouter(tags=["tro-ly"])
 log = logging.getLogger("backend.assistant")
 
-Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
@@ -57,7 +56,12 @@ def _show(sql: str, user: UserContext, chart: Optional[dict] = None) -> dict[str
 @router.post("/ask/stream")
 def ask_stream(req: AskRequest, user: UserContext = Depends(get_current_user)) -> StreamingResponse:
     """Như /ask nhưng gửi dần: {"step": "..."} khi sang bước mới, cuối cùng là {"result": AskResponse} hoặc {"error": "..."}."""
-    history, cid = prepare_question(req, user)
+    slots.take(user.user_id)
+    try:
+        history, cid = prepare_question(req, user)
+    except BaseException:
+        slots.give_back(user.user_id)
+        raise
     events: queue.Queue = queue.Queue()
 
     def work() -> None:
@@ -67,10 +71,17 @@ def ask_stream(req: AskRequest, user: UserContext = Depends(get_current_user)) -
         except Exception:  # noqa: BLE001 — luồng riêng: không bắt ở đây thì người dùng chờ mãi
             log.exception("Lỗi khi trả lời câu hỏi")
             events.put({"error": "Máy chủ gặp lỗi khi trả lời. Hãy thử lại."})
-        events.put(None)
+        finally:
+            slots.give_back(user.user_id)
+            events.put(None)
+
+    try:        # chạy ngay ở đây: người dùng ngắt kết nối trước khi nhận dòng đầu thì chỗ vẫn được trả lại
+        threading.Thread(target=work, daemon=True).start()
+    except RuntimeError:
+        slots.give_back(user.user_id)
+        raise
 
     def send() -> Iterator[str]:
-        threading.Thread(target=work, daemon=True).start()
         while (event := events.get()) is not None:
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
@@ -121,10 +132,11 @@ def check_answer(body: CheckIn, user: UserContext = Depends(get_current_user)) -
     query = asked[0]
     if query["status"] != "ok" or not query["sql"]:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Chỉ kiểm tra được câu đã có kết quả")
-    if user.role != "admin":
-        check_daily_limit(user)
     try:
-        return crosscheck.check(query["question"], query["sql"], query["model"], user, [Turn(**t) for t in reversed(before)])
+        with slots.slot(user.user_id):
+            if user.role != "admin":
+                check_daily_limit(user)
+            return crosscheck.check(query["question"], query["sql"], query["model"], user, [Turn(**t) for t in reversed(before)])
     except crosscheck.CannotCheck as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
@@ -132,15 +144,16 @@ def check_answer(body: CheckIn, user: UserContext = Depends(get_current_user)) -
 # ---------------------------------------------------------------- tạo cả bảng bằng một câu
 
 class BoardIn(BaseModel):
-    request: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
+    request: Annotated[Question, Field(min_length=3, max_length=500)]
 
 
 @router.post("/boards/draft")
 def draft_board(body: BoardIn, user: UserContext = Depends(get_current_user)) -> dict:
     """Bản nháp: chưa ghim gì. Người dùng xem, bỏ ô không cần rồi ghim qua /pins."""
-    if user.role != "admin":
-        check_daily_limit(user)
-    return boards.draft(body.request, user)
+    with slots.slot(user.user_id):
+        if user.role != "admin":
+            check_daily_limit(user)
+        return boards.draft(body.request, user)
 
 
 # ---------------------------------------------------------------- sửa SQL
@@ -446,8 +459,12 @@ class LayerIn(BaseModel):
     synonyms: Optional[dict[str, str]] = None
 
 
-def _save_layer(content: dict, note: str, admin: UserContext) -> int:
+def _save_layer(content: dict, note: str, admin: UserContext, base: Optional[int] = None) -> int:
+    """base: phiên bản mà người sửa đang xem. Khóa bảng rồi mới so, để hai người lưu cùng lúc không đè lên nhau."""
     with app_engine.begin() as conn:
+        conn.execute(text("LOCK TABLE app.semantic_versions IN EXCLUSIVE MODE"))
+        if base is not None and base != conn.execute(text("SELECT coalesce(max(id), 0) FROM app.semantic_versions")).scalar_one():
+            raise HTTPException(status.HTTP_409_CONFLICT, detail="Có người vừa sửa Semantic Layer. Tải lại trang rồi sửa tiếp.")
         new = conn.execute(
             text("INSERT INTO app.semantic_versions (content, note, created_by) VALUES (CAST(:c AS jsonb), nullif(:n, ''), :u) RETURNING id"),
             {"c": json.dumps(content, ensure_ascii=False), "n": note, "u": admin.user_id},
@@ -459,13 +476,11 @@ def _save_layer(content: dict, note: str, admin: UserContext) -> int:
 
 @router.put("/semantic-layer")
 def put_layer(body: LayerIn, admin: UserContext = Depends(require_admin)) -> dict:
-    if body.base_version != semantic.version():
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="Có người vừa sửa Semantic Layer. Tải lại trang rồi sửa tiếp.")
     try:
         content = knowledge.clean_overlay(body.model_dump(include={"tables", "metrics", "synonyms"}))
     except (ValueError, AttributeError) as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-    return {"version": _save_layer(content, body.note, admin)}
+    return {"version": _save_layer(content, body.note, admin, body.base_version)}
 
 
 @router.get("/semantic-layer/versions")

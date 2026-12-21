@@ -3,20 +3,24 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from typing import Any
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")       # Excel không nhận, openpyxl sẽ báo lỗi
 
 
 def _safe(value: Any) -> Any:
     """Chữ bắt đầu bằng = + - @ bị Excel hiểu là công thức: thêm dấu nháy để nó chỉ là chữ."""
     if isinstance(value, bool):
         return "Có" if value else "Không"
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
-        return "'" + value
     if isinstance(value, list):
-        return ", ".join(map(str, value))
-    return value
+        value = ", ".join(map(str, value))
+    if not isinstance(value, str):
+        return value
+    value = _CONTROL.sub("", value)
+    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
 
 
 def to_csv(columns: list[dict], rows: list[list[Any]]) -> bytes:

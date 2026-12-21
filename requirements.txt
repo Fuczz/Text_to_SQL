@@ -1,18 +1,19 @@
-# Backend + module AI + bộ đánh giá (Python 3.12)
-fastapi>=0.115
-uvicorn[standard]>=0.30
-pydantic>=2.7
-pydantic-settings>=2.3
-python-dotenv>=1.0
-sqlalchemy>=2.0
-psycopg[binary]>=3.2
-pyjwt[crypto]>=2.8
-sqlglot>=25
-litellm>=1.50
-tenacity>=8.2          # litellm cần khi bật retry
-pyyaml>=6.0
-openpyxl>=3.1          # xuất kết quả ra Excel
+# Backend + module AI + bộ đánh giá (Python 3.12). Khóa đúng phiên bản đã chạy hết test: để ">=" thì mỗi lần build
+# trên mạng lấy bản mới nhất, kể cả bản lỗi hay bị cài mã độc. Muốn nâng cấp thì đổi số rồi chạy lại test.
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+pyjwt[crypto]==2.15.1
+sqlglot==30.41.0
+litellm==1.114.2
+tenacity==9.2.1          # litellm cần khi bật retry
+pyyaml==6.0.5
+openpyxl==3.1.5          # xuất kết quả ra Excel
 
 # Test
-pytest>=8.0
-httpx>=0.27
+pytest==9.2.0
+httpx==0.29.0

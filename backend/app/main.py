@@ -10,9 +10,12 @@ import logging
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import psycopg
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 
 from backend.app.api.admin import router as admin_router
 from backend.app.api.assistant import router as assistant_router
@@ -40,7 +43,18 @@ async def lifespan(_: FastAPI):
     stop.set()
 
 
-app = FastAPI(title="Trợ lý Text-to-SQL an toàn", version="0.1.0", lifespan=lifespan)
+# Bản trên mạng (có địa chỉ công khai) không bày danh sách API ra cho người lạ.
+app = FastAPI(title="Trợ lý Text-to-SQL an toàn", version="0.1.0", lifespan=lifespan,
+              openapi_url=None if settings.public_url else "/openapi.json")
+
+
+@app.exception_handler(DataError)
+@app.exception_handler(psycopg.DataError)
+def bad_value(request: Request, exc: Exception) -> JSONResponse:
+    """Giá trị CSDL không nhận (số quá lớn, ký tự NUL): lỗi của dữ liệu gửi lên, không phải máy chủ hỏng."""
+    logging.getLogger("backend").warning("Giá trị không hợp lệ ở %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse({"detail": "Dữ liệu gửi lên không hợp lệ."}, status_code=422)
+
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 

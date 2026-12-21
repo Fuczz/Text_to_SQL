@@ -10,7 +10,7 @@ from backend.app.api.market import SETTINGS_QUERY, merge_settings
 from backend.app.auth import get_current_user, require_admin
 from backend.app.db import app_engine, many, quick
 from backend.app.schemas import AskRequest, AskResponse, FeedbackRequest
-from backend.app.services import ask_service, crosscheck
+from backend.app.services import ask_service, crosscheck, slots
 
 router = APIRouter()
 
@@ -39,7 +39,7 @@ def check_daily_limit(user: UserContext) -> None:
     with quick(app_engine) as conn:
         today, saved = many(
             conn,
-            ("SELECT count(*) AS so_cau FROM app.query_logs WHERE user_id = :uid AND created_at >= date_trunc('day', now())"
+            ("SELECT count(*) AS so_cau FROM app.query_logs WHERE user_id = :uid AND created_at >= date_trunc('day', now(), 'Asia/Ho_Chi_Minh')"
              " AND model IS NOT NULL AND NOT from_cache",
              {"uid": user.user_id}),
             SETTINGS_QUERY,
@@ -85,8 +85,9 @@ def prepare_question(req: AskRequest, user: UserContext) -> tuple[list[Turn], st
 
 @router.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest, user: UserContext = Depends(get_current_user)) -> AskResponse:
-    history, cid = prepare_question(req, user)
-    return ask_service.ask(req.question, user, history, cid)
+    with slots.slot(user.user_id):
+        history, cid = prepare_question(req, user)
+        return ask_service.ask(req.question, user, history, cid)
 
 
 @router.get("/history")

@@ -36,7 +36,7 @@ BLOCKED_FUNCTIONS = {
     "set_config", "current_setting", "pg_sleep", "pg_read_file", "pg_read_binary_file",
     "pg_ls_dir", "pg_stat_file", "lo_import", "lo_export", "dblink", "dblink_exec",
     "query_to_xml", "table_to_xml", "pg_terminate_backend", "pg_cancel_backend",
-    "repeat", "pad", "lpad", "rpad",   # tạo được chuỗi hàng trăm MB chỉ bằng một dòng
+    "repeat", "space", "format", "pad", "lpad", "rpad",   # tạo được chuỗi hàng trăm MB chỉ bằng một dòng
 }
 BLOCKED_PREFIXES = ("pg_", "lo_", "dblink", "has_", "inet_", "ts_stat", "ts_rewrite", "xpath")
 BLOCKED_WORDS = ("_to_xml", "version", "current_user", "session_user", "current_role", "current_catalog", "current_schema")
@@ -45,7 +45,7 @@ BLOCKED_WORDS = ("_to_xml", "version", "current_user", "session_user", "current_
 # chuỗi SQL bên trong (ts_stat, query_to_xml_and_xmlschema...), qua đó gọi được set_config và vượt RLS.
 ALLOWED_UNKNOWN_FUNCTIONS = {
     "age", "btrim", "char_length", "clock_timestamp", "cume_dist", "date", "date_part", "date_trunc", "div", "extract",
-    "format", "initcap", "isfinite", "justify_days", "left", "length", "ltrim", "make_date", "make_interval", "mod",
+    "initcap", "isfinite", "justify_days", "left", "length", "ltrim", "make_date", "make_interval", "mod",
     "now", "ntile", "num_nonnulls", "num_nulls", "numeric", "octet_length", "percent_rank", "position", "regexp_count",
     "regexp_match", "regexp_replace", "regexp_split_to_array", "replace", "reverse", "right", "rtrim", "scale",
     "split_part", "starts_with", "statement_timestamp", "string_to_array", "strpos", "substr", "substring", "text",
@@ -78,6 +78,16 @@ def _function_name(func: exp.Func) -> str:
     if isinstance(func, exp.Anonymous):
         return func.name.lower()   # .name bỏ dấu nháy, nên "set_config"(...) không lách được
     return func.sql_name().lower()
+
+
+def _bad_function(stmt: exp.Expression) -> Optional[GuardResult]:
+    for func in stmt.find_all(exp.Func):
+        name = _function_name(func)
+        if name in BLOCKED_FUNCTIONS or name.startswith(BLOCKED_PREFIXES) or any(word in name for word in BLOCKED_WORDS):
+            return _blocked(f"Không cho phép gọi hàm {name}")
+        if isinstance(func, exp.Anonymous) and name not in ALLOWED_UNKNOWN_FUNCTIONS:
+            return _blocked(f"Hàm {name} không nằm trong danh sách được dùng, hãy viết cách khác", retryable=True)
+    return None
 
 
 def _referenced_tables(stmt: exp.Expression) -> Iterable[tuple[str, str]]:
@@ -177,14 +187,11 @@ def check_sql(
     if forbidden is not None:
         return _blocked(f"Không cho phép thao tác {forbidden.key.upper()}")
 
-    for func in stmt.find_all(exp.Func):
-        name = _function_name(func)
-        if name in BLOCKED_FUNCTIONS or name.startswith(BLOCKED_PREFIXES):
-            return _blocked(f"Không cho phép gọi hàm {name}")
-        if any(word in name for word in BLOCKED_WORDS):
-            return _blocked(f"Không cho phép gọi hàm {name}")
-        if isinstance(func, exp.Anonymous) and name not in ALLOWED_UNKNOWN_FUNCTIONS:
-            return _blocked(f"Hàm {name} không nằm trong danh sách được dùng, hãy viết cách khác", retryable=True)
+    display_sql = stmt.sql(dialect="postgres")
+    # Kiểm tra cả câu sqlglot viết lại, vì đó mới là câu được chạy: space(n) được viết lại thành REPEAT(' ', n).
+    bad = _bad_function(stmt) or _bad_function(sqlglot.parse_one(display_sql, read="postgres"))
+    if bad:
+        return bad
 
     if known_tables is None:
         from ai.semantic import all_table_names  # nạp lười: test có thể truyền known_tables
@@ -213,7 +220,6 @@ def check_sql(
     if lone:
         return _blocked(f"Bảng {lone} được ghép mà không có điều kiện nối, kết quả sẽ sai và rất nặng", retryable=True)
 
-    display_sql = stmt.sql(dialect="postgres")
     if waiting:
         tables = sorted(set(waiting))
         return GuardResult(allowed=False, reason=f"Cần admin duyệt vì dùng dữ liệu nhạy cảm: {', '.join(tables)}",

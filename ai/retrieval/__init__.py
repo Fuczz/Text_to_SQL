@@ -20,7 +20,7 @@ from collections import Counter
 from functools import lru_cache
 from typing import Optional
 
-from ..semantic import REPO_ROOT, load_semantic_layer
+from ..semantic import REPO_ROOT, fill_years, load_semantic_layer
 from ..types import UserContext
 
 log = logging.getLogger("ai.retrieval")
@@ -156,7 +156,7 @@ def retrieve_examples(question: str, k: int = 5, user: Optional[UserContext] = N
         if sql != example["sql"]:
             score *= OWN_SCOPE_BOOST
         if score >= MIN_SCORE:
-            found.append({"question": example["question"], "sql": sql, "score": round(score, 4)})
+            found.append({"question": example["question"], "sql": fill_years(sql), "score": round(score, 4)})
     return sorted(found, key=lambda e: -e["score"])[:k]
 
 

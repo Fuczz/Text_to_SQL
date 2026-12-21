@@ -22,6 +22,18 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parent.parent
 WEBS = {"frontend": "tro-ly", "shop": "cho-may", "admin": "quan-tri"}
 
+# Không cho web khác nhúng trang vào khung để lừa bấm nút (nhất là web quản trị).
+HEADERS = """/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), microphone=(self), geolocation=()
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+"""
+
 
 def addresses(name: str) -> dict[str, str]:
     return {folder: f"https://{suffix}.{name}.workers.dev" for folder, suffix in WEBS.items()}
@@ -69,7 +81,7 @@ def build(name: str, api: str) -> None:
             at = next(i for i, x in enumerate(parts) if x.startswith("__next."))
             item.replace(out.joinpath(*parts[:at], ".".join(parts[at:])))
         # Tên file trong _next/static đổi theo nội dung nên trình duyệt giữ mãi được.
-        (out / "_headers").write_text("/_next/static/*\n  Cache-Control: public, max-age=31536000, immutable\n", encoding="utf-8")
+        (out / "_headers").write_text(HEADERS, encoding="utf-8")
         if folder == "shop":
             (out / "_redirects").write_text(
                 f"/quan-ly {urls['admin']} 302\n/san-pham/:id /san-pham?id=:id 301\n/cua-hang/:id /cua-hang?id=:id 301\n", encoding="utf-8")
