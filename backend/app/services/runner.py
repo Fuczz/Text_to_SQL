@@ -46,8 +46,8 @@ def _granted(user: UserContext, sql: str) -> Optional[dict]:
     return dict(row) if row else None
 
 
-def run(sql: str, user: UserContext, max_rows: Optional[int] = None, use_grant: bool = True) -> Outcome:
-    """Ném Blocked, NeedsApproval hoặc db.QueryError khi không chạy được."""
+def run(sql: str, user: UserContext, max_rows: Optional[int] = None, use_grant: bool = True, fresh: bool = False) -> Outcome:
+    """Ném Blocked, NeedsApproval hoặc db.QueryError khi không chạy được. fresh=True: bỏ qua kết quả nhớ tạm."""
     limit = max_rows or settings.max_rows
     guard = check_sql(sql, user, limit)
     if guard.needs_approval:
@@ -59,7 +59,7 @@ def run(sql: str, user: UserContext, max_rows: Optional[int] = None, use_grant: 
         raise Blocked(guard.reason, guard.retryable, guard.display_sql or sql)
 
     key = (guard.safe_sql, limit, user.role, user.cua_hang_id, user.ma_kh)
-    kept = cache.results.get(key)
+    kept = None if fresh else cache.results.get(key)
     if kept is None:
         kept = run_readonly(guard.safe_sql, user, limit)
         if limit <= settings.max_rows:      # file xuất lớn thì không giữ trong bộ nhớ

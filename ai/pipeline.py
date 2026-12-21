@@ -6,6 +6,7 @@ Các bước nâng cấp (tuần 3–6): RAG chọn bảng, few-shot động, h�
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 from string import Template
@@ -14,6 +15,8 @@ from typing import Optional
 from . import llm_gateway, semantic
 from .retrieval import retrieve_examples, retrieve_tables
 from .types import AIResult, Turn, UserContext
+
+log = logging.getLogger("ai.pipeline")
 
 PROMPT_DIR = Path(__file__).parent / "prompts"
 
@@ -94,12 +97,13 @@ def _fmt_user(ctx: UserContext) -> str:
 def _call(user_prompt: str, model: Optional[str], temperature: float = 0.0) -> AIResult:
     try:
         resp = llm_gateway.chat(_prompt("system.md"), user_prompt, model=model, temperature=temperature, json_mode=True)
-    except llm_gateway.LLMError as exc:
-        return AIResult(status="error", explanation=f"Không gọi được LLM: {exc}")
+    except llm_gateway.LLMError:        # chi tiết từng model đã nằm trong nhật ký máy chủ; người hỏi chỉ cần biết phải làm gì
+        return AIResult(status="error", explanation="Các dịch vụ AI đang quá tải hoặc hết lượt nên chưa trả lời được. Hãy hỏi lại sau vài phút.")
     try:
         return _to_result(_parse_json(resp.text), resp)
     except (ValueError, json.JSONDecodeError) as exc:
-        return AIResult(status="error", explanation=f"Không đọc được phản hồi của LLM: {exc}", meta=_meta(resp))
+        log.warning("Không đọc được phản hồi của %s: %s", resp.model, exc)
+        return AIResult(status="error", explanation="AI trả lời sai định dạng. Hãy hỏi lại.", meta=_meta(resp))
 
 
 def build_context(question: str, user_ctx: UserContext) -> tuple[Optional[list[str]], list[dict], str]:

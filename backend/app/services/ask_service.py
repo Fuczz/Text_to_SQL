@@ -19,7 +19,7 @@ from ai.types import AIResult, Turn, UserContext
 from backend.app.config import settings
 from backend.app.db import QueryError, TooExpensive, app_engine, quick
 from backend.app.schemas import AskResponse
-from backend.app.services import analysis, cache, forecast, insight, runner
+from backend.app.services import analysis, cache, forecast, insight, memory, runner
 
 log = logging.getLogger("backend.ask")
 
@@ -41,15 +41,18 @@ def _infer_chart(columns: list[dict], rows: list[list[Any]]) -> Optional[dict[st
 
 def write_log(user: UserContext, question: str, resp: AskResponse, attempts: int,
          latency_ms: int, blocked_reason: Optional[str], conversation_id: Optional[str]) -> Optional[str]:
+    """Ghi nhật ký kèm câu trả lời, và điền resp.comparison nếu người này từng chạy đúng câu SQL đó."""
     try:
         with quick(app_engine) as conn:
-            query_id = conn.execute(
+            query_id, previous = conn.execute(
                 text(
                     "INSERT INTO app.query_logs"
                     " (user_id, conversation_id, question, sql, status, blocked_reason, attempts, latency_ms, model, tokens,"
-                    "  prompt_tokens, completion_tokens, cost_usd, from_cache)"
-                    " VALUES (:uid, :cid, :q, :sql, :status, :reason, :attempts, :latency, :model, :tokens, :pt, :ct, :cost, :cached)"
-                    " RETURNING id"
+                    "  prompt_tokens, completion_tokens, cost_usd, from_cache, answer)"
+                    " VALUES (:uid, :cid, :q, :sql, :status, :reason, :attempts, :latency, :model, :tokens, :pt, :ct, :cost, :cached, CAST(:answer AS jsonb))"
+                    " RETURNING id, (SELECT json_agg(p) FROM (SELECT created_at, answer FROM app.query_logs"      # cùng một lượt đi về
+                    "   WHERE user_id = :uid AND sql = :sql AND NOT hidden AND answer->'rows' IS NOT NULL"
+                    "   ORDER BY created_at DESC LIMIT 10) p)"
                 ),
                 {
                     "uid": user.user_id, "cid": conversation_id, "q": question, "sql": resp.sql, "status": resp.status,
@@ -57,8 +60,10 @@ def write_log(user: UserContext, question: str, resp: AskResponse, attempts: int
                     "model": resp.meta.get("model"), "tokens": resp.meta.get("tokens"),
                     "pt": resp.meta.get("prompt_tokens"), "ct": resp.meta.get("completion_tokens"),
                     "cost": resp.meta.get("cost_usd"), "cached": bool(resp.meta.get("answer_from_cache")),
+                    "answer": memory.pack(resp, user),
                 },
-            ).scalar_one()
+            ).one()
+        resp.comparison = memory.with_previous(resp, user, previous or [])
         return str(query_id)
     except Exception:  # noqa: BLE001 — lỗi ghi log không được làm hỏng câu trả lời
         log.exception("Không ghi được query_logs")
@@ -264,14 +269,15 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
                   **read(outcome, result.chart_hint))
 
 
-def run_sql(sql: str, question: str, user: UserContext) -> AskResponse:
-    """Chạy câu SQL do người dùng tự sửa. Không gọi AI, nhưng vẫn qua đủ các lớp kiểm duyệt và vẫn ghi nhật ký."""
+def run_sql(sql: str, question: str, user: UserContext, explanation: str = "Kết quả của câu SQL bạn đã sửa.",
+            chart: Optional[dict] = None, edited: bool = True, fresh: bool = False) -> AskResponse:
+    """Chạy câu SQL do người dùng tự sửa, hoặc chạy lại câu đã lưu để lấy số mới nhất. Không gọi AI, nhưng vẫn qua đủ
+    các lớp kiểm duyệt và vẫn ghi nhật ký."""
     started = time.perf_counter()
     reason: Optional[str] = None
     try:
-        outcome = runner.run(sql, user)
-        fields: dict[str, Any] = {"status": "ok", "sql": outcome.sql, "explanation": "Kết quả của câu SQL bạn đã sửa.",
-                                  **read(outcome, None)}
+        outcome = runner.run(sql, user, fresh=fresh)
+        fields: dict[str, Any] = {"status": "ok", "sql": outcome.sql, "explanation": explanation, **read(outcome, chart)}
     except runner.NeedsApproval as exc:
         reason = exc.reason
         fields = {"status": "needs_approval", "sql": exc.sql, "approval_tables": exc.tables}
@@ -281,7 +287,7 @@ def run_sql(sql: str, question: str, user: UserContext) -> AskResponse:
     except QueryError as exc:
         fields = {"status": "error", "sql": sql, "explanation": f"CSDL báo lỗi: {exc}"}
     latency = int((time.perf_counter() - started) * 1000)
-    resp = AskResponse(meta={"latency_ms": latency, "edited": True}, **fields)
+    resp = AskResponse(meta={"latency_ms": latency, "edited": edited}, **fields)
     resp.query_id = write_log(user, question, resp, 1, latency, reason, None)
     return resp
 

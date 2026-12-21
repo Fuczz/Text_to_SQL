@@ -20,6 +20,7 @@ from sqlalchemy.exc import DataError
 from ai import llm_gateway
 from backend.app.api.admin import router as admin_router
 from backend.app.api.assistant import router as assistant_router
+from backend.app.api.conversations import router as conversations_router
 from backend.app.api.manage import router as manage_router
 from backend.app.api.market import router as market_router
 from backend.app.api.routes import router
@@ -75,6 +76,7 @@ app.add_middleware(
 
 app.include_router(router)
 app.include_router(assistant_router)
+app.include_router(conversations_router)
 app.include_router(shop_router)
 app.include_router(market_router)
 app.include_router(manage_router)

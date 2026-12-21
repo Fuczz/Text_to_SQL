@@ -72,7 +72,11 @@ Bấm nút micro cạnh ô câu hỏi, cho phép dùng micro rồi nói. Xem l�
 
 ### Xem lại câu đã hỏi
 
-Mục **Lịch sử** giữ 50 câu gần nhất. Tìm theo chữ, lọc theo trạng thái, hoặc bấm **Hỏi lại**.
+Bấm **Các cuộc trò chuyện** ở trang Hỏi đáp để mở lại một cuộc cũ rồi hỏi tiếp. Câu trả lời cũ có ghi giờ; bấm **Xem số mới nhất** để lấy số hiện tại và xem đã tăng hay giảm so với lần trước.
+
+Mục **Lịch sử** hiện 50 câu gần nhất. Tìm theo chữ, lọc theo trạng thái, hoặc bấm **Hỏi lại**. Bấm **Xóa** để bỏ một câu, hoặc **Xóa toàn bộ lịch sử**. Đã xóa thì không lấy lại được, nhưng admin vẫn thấy câu hỏi trong nhật ký kiểm tra.
+
+Muốn bỏ một câu ở mục **Bạn hay hỏi** thì bấm dấu × cạnh câu đó.
 
 ## Bảng của tôi
 

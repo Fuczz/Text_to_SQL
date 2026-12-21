@@ -106,6 +106,32 @@ export interface BoardTile {
   message: string | null;
 }
 
+/** Khác gì so với lần trước chạy cùng câu truy vấn. */
+export interface Comparison {
+  same: boolean;
+  asked_at: string;
+  changes: { label: string; column: string; before: string; after: string; up: boolean; percent: number | null }[];
+  changed: number | null; // null = có dòng trùng tên nên không ghép được
+  added: string[];
+  removed: string[];
+}
+
+/** GET /conversations */
+export interface Conversation {
+  id: string;
+  title: string;
+  turns: number;
+  updated_at: string;
+}
+
+/** GET /conversations/{id}. response = null: câu trả lời cũ không còn xem lại được. */
+export interface SavedTurn {
+  id: string;
+  question: string;
+  created_at: string;
+  response: AskResponse | null;
+}
+
 export interface AskResponse extends ResultData {
   query_id: string | null;
   status: AskStatus;
@@ -115,6 +141,7 @@ export interface AskResponse extends ResultData {
   analysis?: Analysis | null;
   forecast?: Forecast | null;
   approval_tables?: string[];
+  comparison?: Comparison | null;
   meta: Record<string, unknown>;
 }
 

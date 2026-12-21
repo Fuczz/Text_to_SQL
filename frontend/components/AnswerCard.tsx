@@ -3,11 +3,15 @@
 import { useId, useState, type CSSProperties, type FormEvent } from "react";
 import { ApprovalForm, ResultActions, SqlPanel } from "@/components/AnswerActions";
 import AnalysisView from "@/components/AnalysisView";
+import ComparisonNote from "@/components/ComparisonNote";
 import CrossCheck from "@/components/CrossCheck";
 import ForecastView from "@/components/ForecastView";
 import ResultView from "@/components/ResultView";
-import { sendFeedback } from "@/lib/api";
+import { SMALL_BUTTON } from "@/components/Page";
+import { refreshAnswer, sendFeedback } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { timeText } from "@/lib/time";
+import { useAction } from "@/lib/use-load";
 import { forSpeech, useSpeaker } from "@/lib/voice";
 import type { AskResponse } from "@/lib/types";
 
@@ -131,6 +135,38 @@ interface Props {
   onAsk?: (question: string) => void;
   /** Nhận kết quả của câu SQL đã sửa tay. */
   onResult?: (response: AskResponse) => void;
+  /** Có khi đây là câu trả lời cũ mở lại từ cuộc trò chuyện đã lưu. */
+  savedAt?: string;
+  /** Nhận kết quả mới nhất của câu trả lời cũ. */
+  onRefreshed?: (response: AskResponse) => void;
+}
+
+/** Nhắc rằng đang xem số cũ, kèm nút lấy số mới nhất. */
+function SavedNote({ response, savedAt, onRefreshed, onAskAgain }: { response: AskResponse; savedAt: string; onRefreshed?: Props["onRefreshed"]; onAskAgain?: () => void }) {
+  const { busy, error, run } = useAction();
+  const computed = Boolean(response.analysis ?? response.forecast);
+  return (
+    <div className="space-y-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted">
+          Câu trả lời lúc {timeText(savedAt)}
+          {!computed && !response.columns.length && ". Bảng kết quả không được lưu vì có thông tin nhạy cảm hoặc quá lớn"}
+        </p>
+        <button
+          disabled={busy}
+          onClick={() => (computed ? onAskAgain?.() : void run(async () => onRefreshed?.(await refreshAnswer(response.query_id!))))}
+          className={SMALL_BUTTON}
+        >
+          {computed ? "Hỏi lại với số mới" : busy ? "Đang lấy số mới..." : "Xem số mới nhất"}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** Câu đáng đọc thành tiếng: kết luận, không phải cả bảng số. */
@@ -141,7 +177,7 @@ function spoken(r: AskResponse): string | null {
   return r.status === "ok" ? [r.explanation, r.insight].filter(Boolean).join(" ") : r.explanation;
 }
 
-export default function AnswerCard({ question, response, onAsk, onResult }: Props) {
+export default function AnswerCard({ question, response, onAsk, onResult, savedAt, onRefreshed }: Props) {
   const speaker = useSpeaker();
   const text = spoken(response);
   const computed = response.analysis ?? response.forecast;
@@ -149,6 +185,10 @@ export default function AnswerCard({ question, response, onAsk, onResult }: Prop
   const checkable = response.status === "ok" && !computed && response.query_id && response.meta.edited !== true;
   return (
     <div className={`frost rise tilt space-y-4 rounded-[1.75rem] p-5 sm:p-6 ${STATUS_STYLE[response.status]}`}>
+      {savedAt && response.status === "ok" && response.query_id && (
+        <SavedNote response={response} savedAt={savedAt} onRefreshed={onRefreshed} onAskAgain={() => onAsk?.(question)} />
+      )}
+
       {response.status === "needs_clarification" && (
         <p>
           <span className="font-medium">Mình cần hỏi lại: </span>
@@ -186,7 +226,8 @@ export default function AnswerCard({ question, response, onAsk, onResult }: Prop
               <Reveal text={response.explanation} />
             </p>
           )}
-          <ResultView data={response} />
+          {response.comparison && <ComparisonNote comparison={response.comparison} />}
+          {(!savedAt || response.columns.length > 0) && <ResultView data={response} />}
           {response.query_id && <ResultActions queryId={response.query_id} question={question} response={response} />}
         </>
       )}

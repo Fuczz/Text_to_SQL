@@ -141,6 +141,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
     }));
     return NextResponse.json(mine);
   }
+  if (path === "conversations")
+    return NextResponse.json(QUESTIONS.slice(0, 3).map(([title], i) => ({ id: `mock-${i}`, title, turns: i + 1, updated_at: items(3, 6)[i].created_at })));
+  if (path.startsWith("conversations/"))
+    return NextResponse.json([{ id: "1", question: QUESTIONS[0][0], created_at: items(1, 1)[0].created_at, response: null }]);
   if (path === "admin/logs") return role === "admin" ? NextResponse.json(items(200, 14)) : adminOnly();
   if (path === "favorites") return NextResponse.json({ saved: [], frequent: [{ question: QUESTIONS[0][0], times: 3 }] });
   if (path === "reports") return NextResponse.json({ weekly_day: null, alerts: false, hour: 7, last_error: null, email: null, ready: false });
@@ -155,6 +159,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
 
 export async function POST(_req: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const path = (await ctx.params).path.join("/");
-  if (["feedback", "favorites", "pins", "approvals"].includes(path)) return NextResponse.json({ status: "ok" }, { status: 201 });
+  if (["feedback", "favorites", "favorites/dismiss", "pins", "approvals"].includes(path)) return NextResponse.json({ status: "ok" }, { status: 201 });
   return NextResponse.json({ detail: "Không có API này" }, { status: 404 });
+}
+
+export async function DELETE() {
+  return NextResponse.json({ status: "ok" });
 }

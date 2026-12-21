@@ -37,3 +37,15 @@ def test_when_to_retry_before_falling_back(monkeypatch, error, tries):
     assert llm_gateway.chat("s", "u").used_fallback and calls == ["b"]        # a đang nghỉ
     with pytest.raises(llm_gateway.LLMError):
         llm_gateway.chat("s", "u", model="a")                                 # ép model (chạy đánh giá) thì không được tự đổi
+
+
+def test_provider_errors_are_not_shown_to_the_user(monkeypatch):
+    from ai import pipeline
+
+    def down(*_a, **_k):
+        raise llm_gateway.LLMError('Tất cả model đều lỗi: gemini: litellm.ServiceUnavailableError {"code": 503} https://platform.openai.com')
+
+    monkeypatch.setattr(pipeline.llm_gateway, "chat", down)
+    out = pipeline._call("câu hỏi", None)
+    assert out.status == "error" and "hỏi lại" in out.explanation
+    assert not any(word in out.explanation for word in ("litellm", "503", "http", "gemini"))

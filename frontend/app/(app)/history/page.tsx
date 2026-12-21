@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import ConfirmButton from "@/components/ConfirmButton";
 import StatusBadge, { STATUS_LABEL } from "@/components/StatusBadge";
-import { CHAT_PREFILL_KEY, getHistory } from "@/lib/api";
+import { CHAT_PREFILL_KEY, deleteHistory, deleteQuestion, getHistory } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { timeText } from "@/lib/time";
 import type { AskStatus, HistoryItem } from "@/lib/types";
-
-const TIME = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+import { useAction } from "@/lib/use-load";
 
 /** Bỏ dấu để tìm "giai tich" vẫn ra "Giải tích". */
 const plain = (s: string) =>
@@ -22,6 +23,7 @@ export default function HistoryPage() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<AskStatus | "all">("all");
   const [attempt, setAttempt] = useState(0);
+  const { busy, error: failed, run } = useAction();
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +60,24 @@ export default function HistoryPage() {
       <p className="step mt-1 text-muted" style={{ "--i": 2 } as CSSProperties}>
         50 câu hỏi gần nhất của bạn. Bấm &ldquo;Hỏi lại&rdquo; để đưa câu hỏi vào ô hỏi đáp.
       </p>
+      {!!items?.length && (
+        <div className="step mt-4 flex flex-wrap items-center gap-3 text-sm" style={{ "--i": 3 } as CSSProperties}>
+          <ConfirmButton
+            label="Xóa toàn bộ lịch sử"
+            name="Xóa toàn bộ lịch sử và mọi cuộc trò chuyện"
+            disabled={busy}
+            onConfirm={() => void run(deleteHistory).then((ok) => ok && setItems([]))}
+          />
+          <p className="text-muted">
+            Xóa cả các cuộc trò chuyện đã lưu, không lấy lại được. Admin vẫn thấy câu hỏi trong nhật ký kiểm tra.
+          </p>
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="mt-3 text-danger">
+          {failed}
+        </p>
+      )}
 
       <div className="step mt-6 flex flex-col gap-3 sm:flex-row sm:items-center" style={{ "--i": 3 } as CSSProperties}>
         <input
@@ -127,13 +147,21 @@ export default function HistoryPage() {
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
               <StatusBadge status={it.status} />
-              <time dateTime={it.created_at}>{TIME.format(new Date(it.created_at))}</time>
+              <time dateTime={it.created_at}>{timeText(it.created_at)}</time>
             </div>
-            <div className="flex items-start justify-between gap-3">
-              <p className="font-medium">{it.question}</p>
-              <button onClick={() => askAgain(it.question)} className="btn shrink-0 rounded-full px-4 py-2 text-sm font-semibold">
-                Hỏi lại
-              </button>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <p className="min-w-0 flex-1 basis-60 font-medium">{it.question}</p>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => askAgain(it.question)} className="btn rounded-full px-4 py-2 text-sm font-semibold">
+                  Hỏi lại
+                </button>
+                <ConfirmButton
+                  label="Xóa"
+                  name={`Xóa câu: ${it.question}`}
+                  disabled={busy}
+                  onConfirm={() => void run(() => deleteQuestion(it.id)).then((ok) => ok && setItems((prev) => prev?.filter((x) => x.id !== it.id) ?? null))}
+                />
+              </div>
             </div>
             {it.sql && (
               <details className="text-sm">

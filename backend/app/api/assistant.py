@@ -27,7 +27,7 @@ from backend.app.config import settings
 from backend.app.db import QueryError, app_engine, many, quick, run_readonly
 from backend.app.guard import check_sql
 from backend.app.schemas import AskRequest, AskResponse, Question
-from backend.app.services import analysis, ask_service, boards, crosscheck, export, knowledge, reports, runner, slots
+from backend.app.services import analysis, ask_service, boards, crosscheck, export, knowledge, memory, reports, runner, slots
 
 router = APIRouter(tags=["tro-ly"])
 log = logging.getLogger("backend.assistant")
@@ -124,7 +124,7 @@ def check_answer(body: CheckIn, user: UserContext = Depends(get_current_user)) -
             conn,
             ("SELECT question, sql, status, model FROM app.query_logs WHERE id = :q AND user_id = :u", {"q": body.query_id, "u": user.user_id}),
             ("SELECT p.question, p.sql FROM app.query_logs q JOIN app.query_logs p ON p.conversation_id = q.conversation_id AND p.created_at < q.created_at"
-             " WHERE q.id = :q AND q.user_id = :u AND p.status IN ('ok', 'needs_clarification') ORDER BY p.created_at DESC LIMIT 3",
+             " WHERE q.id = :q AND q.user_id = :u AND NOT p.hidden AND p.status IN ('ok', 'needs_clarification') ORDER BY p.created_at DESC LIMIT 3",
              {"q": body.query_id, "u": user.user_id}),
         )
     if not asked:
@@ -223,12 +223,24 @@ def favorites(user: UserContext = Depends(get_current_user)) -> dict:
         saved, frequent = many(
             conn,
             ("SELECT id, question FROM app.favorite_questions WHERE user_id = :u ORDER BY created_at DESC", {"u": user.user_id}),
-            ("SELECT min(question) AS question, count(*) AS times FROM app.query_logs q WHERE user_id = :u AND status = 'ok' AND question NOT LIKE :check"
+            ("SELECT min(question) AS question, count(*) AS times, (array_agg(sql ORDER BY created_at DESC))[1] AS sql FROM app.query_logs q"
+             " WHERE user_id = :u AND status = 'ok' AND NOT hidden AND NOT dismissed AND question NOT LIKE :check"
              " AND NOT EXISTS (SELECT 1 FROM app.favorite_questions f WHERE f.user_id = :u AND lower(f.question) = lower(q.question))"
-             " GROUP BY lower(question) HAVING count(*) >= 2 ORDER BY 2 DESC, max(created_at) DESC LIMIT 5",
+             " GROUP BY lower(question) HAVING count(*) >= 2 ORDER BY 2 DESC, max(created_at) DESC LIMIT 30",
              {"u": user.user_id, "check": crosscheck.LOG_PREFIX + "%"}),
         )
-    return {"saved": saved, "frequent": frequent}
+    # Câu hỏi về bảng không còn trong hệ thống thì bấm vào cũng không ra gì.
+    shown = [{"question": f["question"], "times": f["times"]} for f in frequent if memory.on_known_tables(f["sql"])]
+    return {"saved": saved, "frequent": shown[:5]}
+
+
+@router.post("/favorites/dismiss")
+def dismiss_frequent(body: QuestionIn, user: UserContext = Depends(get_current_user)) -> dict:
+    """Bỏ một câu khỏi mục "Bạn hay hỏi". Hỏi lại thêm hai lần nữa thì câu đó hiện lại."""
+    with quick(app_engine) as conn:
+        conn.execute(text("UPDATE app.query_logs SET dismissed = true WHERE user_id = :u AND lower(question) = lower(:q)"),
+                     {"u": user.user_id, "q": body.question})
+    return {"status": "ok"}
 
 
 @router.post("/favorites", status_code=status.HTTP_201_CREATED)

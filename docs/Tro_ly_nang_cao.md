@@ -1,10 +1,11 @@
 # Các chức năng nâng cao của trợ lý
 
-Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_email.sql`.
+Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_email.sql`. Nhớ cuộc trò chuyện cần `008_nho_cuoc_tro_chuyen.sql`, chạy **trước** khi đưa backend mới lên.
 
 ## Thay đổi API mà cả nhóm cần biết
 
 - `POST /ask` có thêm trạng thái `needs_approval` và các trường `insight`, `anomalies`, `suggestions`, `approval_tables`. Các trường cũ giữ nguyên.
+- `POST /ask` có thêm `comparison`: khác gì so với lần trước chạy cùng câu SQL.
 - `GET /semantic-layer` có thêm `version`; `PUT /semantic-layer` đã hoạt động (trước đây trả 501).
 - Vai trò `quan_ly` có thêm `can_duyet` trong `data/semantic_layer.yaml`.
 
@@ -14,6 +15,10 @@ Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_emai
 | `POST /sql` | admin, quản lý | Chạy câu SQL đã sửa tay |
 | `POST /export` | mọi người | Tải CSV hoặc Excel, tối đa 5.000 dòng |
 | `GET/POST/DELETE /favorites` | mọi người | Câu đã lưu và câu hay hỏi |
+| `POST /favorites/dismiss` | mọi người | Bỏ một câu khỏi mục "Bạn hay hỏi" |
+| `GET /conversations`, `GET/DELETE /conversations/{id}` | mọi người | Các cuộc trò chuyện của chính mình: liệt kê, mở lại, xóa |
+| `DELETE /history`, `DELETE /history/{id}` | mọi người | Xóa toàn bộ lịch sử hoặc một câu |
+| `POST /history/{id}/refresh` | mọi người | Chạy lại câu SQL cũ để lấy số mới nhất, không gọi AI |
 | `GET/POST/DELETE /pins`, `POST /pins/{id}/run`, `PUT /pins/order` | mọi người | Bảng của tôi |
 | `POST /analysis` | admin, quản lý, người bán | Phân tích nguyên nhân với chỉ số và hai kỳ chọn sẵn, không gọi AI |
 | `POST /check` | mọi người | Kiểm tra chéo một câu đã có kết quả (`query_id`), tính vào hạn mức câu hỏi trong ngày |
@@ -108,6 +113,16 @@ Mỗi người tự bật ở cuối trang **Bảng của tôi**: báo cáo hằ
 - Gửi lỗi thì một giờ sau thử lại, lý do hiện trên trang.
 - Muốn gửi thật, điền `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `ASSISTANT_URL` trong `.env`. Với Gmail, dùng [mật khẩu ứng dụng](https://myaccount.google.com/apppasswords). Để trống thì vẫn xem trước được.
 - Backend phải đang chạy vào giờ gửi. Gói Render miễn phí ngủ khi không ai dùng, nên email sẽ đi trễ tới lúc có người mở web trong ngày hôm đó; hôm đó không ai mở thì bỏ lỡ.
+
+## Nhớ cuộc trò chuyện và so với lần trước
+
+Mỗi câu trả lời được lưu vào `app.query_logs.answer` để mở lại cuộc trò chuyện. Code ở `backend/app/services/memory.py` và `backend/app/api/conversations.py`.
+
+- **Số cũ chỉ để xem lại và để so.** Hỏi lại thì vẫn truy vấn CSDL. Mỗi lần hỏi là một mốc riêng, không ghi đè.
+- **Chỉ so hai lần chạy cùng một câu SQL**, của cùng một người, cùng vai trò và cửa hàng. Hai câu hỏi gần giống nhau có thể tính khác nhau nên không so. Hệ thống lấy mốc gần nhất có số khác. Kết quả chạm giới hạn 200 dòng và câu phân tích, dự báo thì không so.
+- **Không lưu bảng kết quả** khi câu SQL đụng tới cột cá nhân, dùng bảng phải xin duyệt, hoặc kết quả lớn hơn 60 KB. Khi mở lại, quyền được kiểm tra theo hiện tại: đổi vai trò hay bị rút quyền thì không xem được số cũ.
+- **Xóa là ẩn khỏi tài khoản** và bỏ câu trả lời đã lưu. Dòng nhật ký vẫn còn vì hạn mức ngày và nhật ký admin đếm từ đó.
+- AI chỉ nhớ 3 lượt gần nhất **trong cùng cuộc trò chuyện**, không nhớ sang cuộc khác.
 
 ## Học từ phản hồi
 

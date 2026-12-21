@@ -6,6 +6,7 @@ import type {
   BoardTile,
   CheckResult,
   ChartHint,
+  Conversation,
   Favorites,
   HistoryItem,
   LogItem,
@@ -14,6 +15,7 @@ import type {
   Pin,
   ResultData,
   Role,
+  SavedTurn,
   SemanticLayer,
   WaitingExample,
 } from "@/lib/types";
@@ -79,6 +81,15 @@ const write = <T = unknown>(method: "POST" | "PUT" | "DELETE", path: string, bod
 
 export const getMe = () => request<Me>("/me");
 export const getHistory = () => request<HistoryItem[]>("/history");
+export const deleteQuestion = (id: string) => write("DELETE", `/history/${id}`);
+export const deleteHistory = () => write("DELETE", "/history");
+/** Chạy lại câu truy vấn đã lưu để lấy số mới nhất. Không gọi AI. */
+export const refreshAnswer = (id: string) => write<AskResponse>("POST", `/history/${id}/refresh`);
+
+export const getConversations = () => request<Conversation[]>("/conversations");
+export const openConversation = (id: string) => request<SavedTurn[]>(`/conversations/${encodeURIComponent(id)}`);
+export const deleteConversation = (id: string) => write("DELETE", `/conversations/${id}`);
+
 export const getAdminLogs = () => request<LogItem[]>("/admin/logs");
 export const getSemanticLayer = () => request<SemanticLayer>("/semantic-layer");
 
@@ -140,6 +151,8 @@ export async function downloadResult(queryId: string, format: "csv" | "xlsx"): P
 export const getFavorites = () => request<Favorites>("/favorites");
 export const addFavorite = (question: string) => write("POST", "/favorites", { question });
 export const removeFavorite = (id: string) => write("DELETE", `/favorites/${id}`);
+
+export const dismissFrequent = (question: string) => write("POST", "/favorites/dismiss", { question });
 
 export const getPins = () => request<Pin[]>("/pins");
 export const addPin = (query_id: string, title: string, chart: ChartHint | null) => write("POST", "/pins", { query_id, title, chart });

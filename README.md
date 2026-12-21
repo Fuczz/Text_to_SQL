@@ -62,7 +62,7 @@ Cần Docker Desktop, một project Supabase và key Gemini hoặc OpenAI. Nhóm
 
 1. Tạo project trên supabase.com.
 2. Mở `supabase/migrations/001_setup.sql`, đổi `DOI_MAT_KHAU_NAY` thành mật khẩu mạnh cho role `readonly_ai`. Không commit mật khẩu này.
-3. Vào **SQL Editor**, chạy lần lượt bảy file trong `supabase/migrations/`, từ `001` đến `007`.
+3. Vào **SQL Editor**, chạy lần lượt tám file trong `supabase/migrations/`, từ `001` đến `008`.
    > File `002` **xóa toàn bộ schema `demo`** rồi tạo lại. Đừng chạy lại trên CSDL đang dùng.
 4. **Project Settings → Data API**: tắt, vì dự án không dùng.
 5. **Authentication → Sign In / Providers**: bật Email và **Allow new users to sign up**.

@@ -8,7 +8,7 @@ Tên miền: mỗi tài khoản Cloudflare có một tên miền `<tên>.workers
 
 ## 1. Chuẩn bị CSDL
 
-Supabase → SQL Editor, chạy lần lượt các file còn thiếu trong `supabase/migrations/` (tới `007_bot_telegram.sql`; Người 2 xem lại trước). Chạy lại nhiều lần không sao. Đưa backend mới lên **sau** khi chạy xong.
+Supabase → SQL Editor, chạy lần lượt các file còn thiếu trong `supabase/migrations/` (tới `008_nho_cuoc_tro_chuyen.sql`; Người 2 xem lại trước). Chạy lại nhiều lần không sao. Đưa backend mới lên **sau** khi chạy xong.
 
 ## 2. Bot Telegram (bỏ qua được)
 

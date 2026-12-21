@@ -65,7 +65,7 @@ def _open_conversation(cid: str, user: UserContext) -> list[Turn]:
         rows = conn.execute(
             text(
                 "SELECT question, sql FROM app.query_logs"
-                " WHERE conversation_id = :cid AND status IN ('ok', 'needs_clarification')"
+                " WHERE conversation_id = :cid AND status IN ('ok', 'needs_clarification') AND NOT hidden"
                 " ORDER BY created_at DESC LIMIT 3"
             ),
             {"cid": cid},
@@ -96,7 +96,7 @@ def history(user: UserContext = Depends(get_current_user)) -> list[dict]:
         rows = conn.execute(
             text(
                 "SELECT id, question, sql, status, created_at FROM app.query_logs"
-                " WHERE user_id = :uid AND question NOT LIKE :check ORDER BY created_at DESC LIMIT 50"
+                " WHERE user_id = :uid AND NOT hidden AND question NOT LIKE :check ORDER BY created_at DESC LIMIT 50"
             ),
             {"uid": user.user_id, "check": crosscheck.LOG_PREFIX + "%"},
         ).mappings().all()
