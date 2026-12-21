@@ -17,6 +17,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError
 
+from ai import llm_gateway
 from backend.app.api.admin import router as admin_router
 from backend.app.api.assistant import router as assistant_router
 from backend.app.api.manage import router as manage_router
@@ -32,10 +33,15 @@ from backend.app.services.knowledge import load_at_start
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+def _warm_up() -> None:
+    warm_up()                  # trang chủ Chợ Mây trước: nạp LiteLLM chiếm CPU khá lâu
+    llm_gateway.warm_up()
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     load_at_start()      # trước khi nhận câu hỏi đầu tiên
-    threading.Thread(target=warm_up, name="warm-up", daemon=True).start()
+    threading.Thread(target=_warm_up, name="warm-up", daemon=True).start()
     stop = threading.Event()
     reports.start(stop)
     telegram.start(stop)

@@ -83,6 +83,22 @@ def other_model(used: Optional[str]) -> Optional[str]:
     return next((m for m in configured_models() if m != used and _resting.get(m, 0) < time.monotonic()), None)
 
 
+def warm_up() -> None:
+    """Nạp sẵn LiteLLM lúc khởi động. Để tới câu hỏi đầu tiên mới nạp thì người hỏi phải chờ, trên máy chủ yếu tới hơn 30 giây.
+    Gọi thử với câu trả lời giả nên không ra mạng, không tốn token."""
+    models = configured_models()
+    if not models:
+        return
+    started = time.perf_counter()
+    try:
+        from litellm import completion
+        completion(model=models[0], messages=[{"role": "user", "content": "a"}], mock_response="ok", drop_params=True)
+        _cost(models[0], 1, 1)
+        log.info("Đã nạp sẵn LiteLLM sau %.1f giây", time.perf_counter() - started)
+    except Exception:  # noqa: BLE001 — chỉ để chạy nhanh hơn; hỏng thật thì câu hỏi đầu tiên sẽ báo lỗi
+        log.warning("Chưa nạp sẵn được LiteLLM", exc_info=True)
+
+
 def chat(
     system: str,
     user: str,

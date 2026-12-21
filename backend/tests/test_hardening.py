@@ -141,3 +141,27 @@ def test_slot_is_given_back_when_out_of_quota_or_when_ai_breaks(client, monkeypa
         raise RuntimeError("hỏng")
     monkeypatch.setattr(ask_service, "ask", broken)
     assert '"error"' in client.post("/ask/stream", json={"question": "x"}).text and not slots._running
+
+
+# ---------------------------------------------------------------- nạp sẵn thư viện AI lúc khởi động
+
+def test_warm_up_never_sends_a_real_question(monkeypatch):
+    import litellm
+    from ai import llm_gateway
+    calls = []
+    monkeypatch.setenv("LLM_PRIMARY_MODEL", "gemini/gemini-3.5-flash-lite")
+    monkeypatch.setattr(litellm, "completion", lambda **kw: calls.append(kw))
+    llm_gateway.warm_up()
+    assert len(calls) == 1 and calls[0]["mock_response"]        # có câu trả lời giả thì LiteLLM không ra mạng
+
+
+def test_warm_up_failure_does_not_stop_the_server(monkeypatch):
+    import litellm
+    from ai import llm_gateway
+
+    def broken(**_):
+        raise RuntimeError("hỏng")
+
+    monkeypatch.setenv("LLM_PRIMARY_MODEL", "gemini/gemini-3.5-flash-lite")
+    monkeypatch.setattr(litellm, "completion", broken)
+    llm_gateway.warm_up()
