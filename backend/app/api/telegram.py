@@ -32,14 +32,15 @@ from backend.app.api.routes import prepare_question
 from backend.app.auth import get_current_user, load_user
 from backend.app.config import settings
 from backend.app.db import app_engine, quick
-from backend.app.schemas import AskRequest
-from backend.app.services import ask_service, reports, telegram_text
+from backend.app.schemas import AskRequest, AskResponse
+from backend.app.services import ask_service, chart_image, reports, telegram_text
 
 router = APIRouter(prefix="/telegram", tags=["telegram"])
 log = logging.getLogger("backend.telegram")
 
 CODE_MINUTES = 10
 MAX_QUESTION = 1000
+MAX_CAPTION = 1024      # mức Telegram cho chữ dưới ảnh
 HELP = """Gõ câu hỏi bằng tiếng Việt, ví dụ:
 • Doanh thu từng tháng năm nay
 • Vì sao doanh thu tháng trước giảm?
@@ -65,10 +66,18 @@ def configured() -> bool:
     return bool(settings.telegram_bot_token)
 
 
-def call(method: str, wait: float = 20, **body: Any) -> Any:
+def _form(fields: dict[str, Any], photo: bytes) -> tuple[bytes, str]:
+    """Đóng gói multipart/form-data: gửi file cho Telegram không dùng JSON được."""
+    edge = uuid.uuid4().hex
+    parts = [f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v if isinstance(v, str) else json.dumps(v)}\r\n'.encode() for k, v in fields.items()]
+    head = f'--{edge}\r\nContent-Disposition: form-data; name="photo"; filename="bieu-do.png"\r\nContent-Type: image/png\r\n\r\n'.encode()
+    return b"".join([*parts, head, photo, f"\r\n--{edge}--\r\n".encode()]), f"multipart/form-data; boundary={edge}"
+
+
+def call(method: str, wait: float = 20, photo: Optional[bytes] = None, **body: Any) -> Any:
     """Gọi Bot API. Địa chỉ chứa token nên không bao giờ ghi địa chỉ hay lỗi gốc ra nhật ký."""
-    request = urllib.request.Request(
-        f"https://api.telegram.org/bot{settings.telegram_bot_token}/{method}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    data, kind = _form(body, photo) if photo else (json.dumps(body).encode(), "application/json")
+    request = urllib.request.Request(f"https://api.telegram.org/bot{settings.telegram_bot_token}/{method}", data, {"Content-Type": kind})
     try:
         with urllib.request.urlopen(request, timeout=wait) as resp:
             return json.load(resp)["result"]
@@ -89,10 +98,19 @@ def bot_name() -> str:
     return _me
 
 
-def send(chat: int, html: str, suggestions: Optional[list[str]] = None) -> None:
-    """Câu gợi ý thành các nút dưới ô nhập; bấm là gửi đúng câu đó."""
+def send(chat: int, html: str, suggestions: Optional[list[str]] = None, photo: Optional[bytes] = None) -> None:
+    """Câu gợi ý thành các nút dưới ô nhập; bấm là gửi đúng câu đó. Có ảnh thì chữ ngắn nằm ngay dưới ảnh, chữ dài gửi thành
+    tin riêng; ảnh không gửi được thì vẫn gửi chữ."""
     markup = ({"keyboard": [[{"text": s[:200]}] for s in suggestions[:3]], "resize_keyboard": True, "one_time_keyboard": True}
               if suggestions else {"remove_keyboard": True})
+    if photo:
+        fits = len(html) <= MAX_CAPTION
+        try:
+            call("sendPhoto", photo=photo, chat_id=chat, **({"caption": html, "parse_mode": "HTML", "reply_markup": markup} if fits else {}))
+            if fits:
+                return
+        except TelegramError as exc:
+            log.warning("Không gửi được ảnh biểu đồ: %s", exc)
     call("sendMessage", chat_id=chat, text=html, parse_mode="HTML", reply_markup=markup, link_preview_options={"is_disabled": True})
 
 
@@ -147,7 +165,15 @@ def _ask(chat: int, question: str, user: UserContext, conversation: Optional[uui
     except TelegramError:
         pass        # chỉ là dòng "đang soạn tin"
     resp = ask_service.ask(question, user, history, cid, use_grant=False)
-    send(chat, telegram_text.answer(resp), resp.suggestions)
+    send(chat, telegram_text.answer(resp), resp.suggestions, _picture(question, resp))
+
+
+def _picture(question: str, resp: AskResponse) -> Optional[bytes]:
+    try:
+        return chart_image.draw(question, resp)
+    except Exception:  # noqa: BLE001 — hỏng ảnh thì người hỏi vẫn phải nhận được câu trả lời
+        log.exception("Không vẽ được biểu đồ")
+        return None
 
 
 def _reply(chat: int, words: str) -> None:

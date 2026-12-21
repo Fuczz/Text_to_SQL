@@ -99,6 +99,7 @@ Dùng Web Speech API của trình duyệt, không qua backend. Micro cần `http
 Cần migration 007 và `TELEGRAM_BOT_TOKEN`; thiếu token thì bot không chạy, các phần khác không đổi. Code ở `backend/app/api/telegram.py`.
 
 - **Nối tài khoản:** nút ở trang Bảng của tôi tạo liên kết `t.me/<bot>?start=<mã>`. Mã dùng một lần, hết hạn sau 10 phút, CSDL chỉ giữ bản băm. Một cuộc trò chuyện chỉ nối với một tài khoản.
+- **Ảnh biểu đồ:** câu có biểu đồ hoặc dự báo thì bot gửi kèm ảnh, vẽ bằng Pillow ngay trên máy chủ (`backend/app/services/chart_image.py`), không gửi số liệu cho dịch vụ bên ngoài. Kết quả một số, bảng chữ hay bảng có nhãn lặp thì chỉ gửi chữ. Ảnh hỏng thì câu trả lời bằng chữ vẫn được gửi.
 - **Quyền:** mỗi tin nhắn đọc lại vai trò và trạng thái khóa, tính vào hạn mức trong ngày, qua đủ Guard, RLS và che dữ liệu.
 - **Không gửi dữ liệu phải xin duyệt**, kể cả khi đã được duyệt: người dùng mở web để xem.
 - Chỉ trả lời trong trò chuyện riêng, không trả lời trong nhóm.

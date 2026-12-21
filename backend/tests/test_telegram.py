@@ -21,7 +21,13 @@ def bot(monkeypatch):
     """bot(chat, chữ) gửi một tin và trả về câu bot đáp."""
     sent: list[dict] = []
 
-    def call(method, wait=20, **body):
+    def call(method, wait=20, photo=None, **body):
+        if method == "sendPhoto":
+            if say.photo_fails:
+                raise telegram.TelegramError("sendPhoto: 400")
+            say.photos.append(photo)
+            if "caption" in body:
+                sent.append({**body, "text": body["caption"]})
         if method == "sendMessage":
             sent.append(body)
         return {"username": "thu_bot"} if method == "getMe" else True
@@ -33,7 +39,7 @@ def bot(monkeypatch):
         before = len(sent)
         telegram.handle({"update_id": update_id or next(ids), "message": {"chat": {"id": chat, "type": kind}, "text": words}})
         return sent[-1]["text"] if len(sent) > before else None
-    say.sent = sent
+    say.sent, say.photos, say.photo_fails = sent, [], False
     return say
 
 
@@ -77,6 +83,17 @@ def test_why_and_forecast(client, ai, bot):
     chat, _ = _connect(client, bot, _user("admin"))
     assert "Tốc Hành 24h" in bot(chat, "Vì sao tỷ lệ giao trễ tháng 3/2026 giảm?")
     assert "Thử lùi" in bot(chat, "Dự báo doanh thu 3 tháng tới") and ai.calls == 0
+
+
+def test_chart_is_sent_and_text_survives_a_broken_picture(client, ai, bot, monkeypatch):
+    chat, _ = _connect(client, bot, _user("admin"))
+    assert "Đã giao" in bot(chat, "Số đơn theo trạng thái?") and len(bot.photos) == 1 and bot.photos[0].startswith(b"\x89PNG")
+    bot(chat, "Dự báo doanh thu 3 tháng tới")
+    assert len(bot.photos) == 2
+    bot.photo_fails = True
+    assert "Đã giao" in bot(chat, "Số đơn theo trạng thái?")          # Telegram từ chối ảnh
+    monkeypatch.setattr(telegram.chart_image, "draw", lambda *_: 1 / 0)
+    assert "Đã giao" in bot(chat, "Số đơn theo trạng thái?")          # vẽ hỏng
 
 
 def test_approved_data_never_leaves_by_telegram(client, ai, bot):
