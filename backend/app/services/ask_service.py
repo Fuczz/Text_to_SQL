@@ -104,7 +104,7 @@ class Usage:
         return {**self.total, "cost_usd": self.cost}
 
 
-def read(outcome: runner.Outcome, chart: Optional[dict]) -> dict[str, Any]:
+def read(outcome: runner.Outcome, chart: Optional[dict], question: str = "") -> dict[str, Any]:
     """Phần trả lời dựng từ kết quả: biểu đồ, nhận xét, bất thường, cảnh báo."""
     names = {c["name"] for c in outcome.columns}
     if not (chart and chart.get("x") in names and chart.get("y") in names):
@@ -116,8 +116,8 @@ def read(outcome: runner.Outcome, chart: Optional[dict]) -> dict[str, Any]:
         warnings.append("Truy vấn không trả về dòng nào. Kiểm tra lại điều kiện lọc.")
     return {
         "columns": outcome.columns, "rows": outcome.rows, "chart": chart, "warnings": warnings,
-        "insight": insight.describe(outcome.columns, outcome.rows, chart, outcome.truncated),
-        "anomalies": insight.find_anomalies(outcome.columns, outcome.rows, chart),
+        "insight": insight.describe(outcome.columns, outcome.rows, chart, outcome.truncated, question),
+        "anomalies": insight.find_anomalies(outcome.columns, outcome.rows, chart, question),
     }
 
 
@@ -266,7 +266,7 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
                                         suggestions=suggestions, meta={"model": result.meta.get("model")}))
     why = analysis.ask_why(outcome.sql, outcome.columns, outcome.rows, user)
     return finish(status="ok", sql=outcome.sql, explanation=result.explanation, suggestions=[why, *suggestions[:2]] if why else suggestions,
-                  **read(outcome, result.chart_hint))
+                  **read(outcome, result.chart_hint, question))
 
 
 def run_sql(sql: str, question: str, user: UserContext, explanation: str = "Kết quả của câu SQL bạn đã sửa.",
@@ -277,7 +277,7 @@ def run_sql(sql: str, question: str, user: UserContext, explanation: str = "Kế
     reason: Optional[str] = None
     try:
         outcome = runner.run(sql, user, fresh=fresh)
-        fields: dict[str, Any] = {"status": "ok", "sql": outcome.sql, "explanation": explanation, **read(outcome, chart)}
+        fields: dict[str, Any] = {"status": "ok", "sql": outcome.sql, "explanation": explanation, **read(outcome, chart, question)}
     except runner.NeedsApproval as exc:
         reason = exc.reason
         fields = {"status": "needs_approval", "sql": exc.sql, "approval_tables": exc.tables}

@@ -5,11 +5,13 @@ from html import escape
 from typing import Any, Optional
 
 from backend.app.schemas import AskResponse
+from backend.app.services import insight
 from backend.app.services.analysis import show
 from backend.app.services.reports import cell
 
 LIMIT = 3900            # chừa chỗ so với mức 4096 của Telegram
 MAX_ROWS = 10
+MAX_LINES = 12          # đủ 12 tháng
 WIDTH = 36              # số chữ một dòng vừa màn hình điện thoại
 
 
@@ -17,10 +19,32 @@ def _cut(value: str, size: int) -> str:
     return value if len(value) <= size else value[:size - 1] + "…"
 
 
+def _compact(columns: list[dict], rows: list[list[Any]]) -> Optional[str]:
+    """Một cột tên và vài cột số: mỗi dòng gọn một hàng, tên các cột số ghi một lần ở trên."""
+    first, *others = columns
+    if not 2 <= len(others) <= 4 or any(c["type"] != "numeric" or insight._IDENTIFIER.search(c["name"]) for c in others):
+        return None
+    if first["type"] == "numeric" and not insight._IDENTIFIER.search(first["name"]):
+        return None
+
+    def number(value: Any, column: str) -> str:
+        return insight.short(value, column) if isinstance(value, (int, float)) and not isinstance(value, bool) else cell(value)
+    names = insight.name(first["name"]) + ": " + " | ".join(insight.name(c["name"]) for c in others)
+    lines = []
+    for label, *values in rows[:MAX_LINES]:
+        shown = insight._label(label, first["name"])
+        shown = shown[:1].upper() + shown[1:]
+        lines.append(f"<b>{escape(_cut(shown, 40))}</b>: " + " | ".join(escape(number(v, c["name"])) for v, c in zip(values, others)))
+    more = len(rows) - MAX_LINES
+    return f"<i>{escape(names[:1].upper() + names[1:])}</i>\n" + "\n".join(lines) + (f"\nCòn {more} dòng nữa, xem trên web." if more > 0 else "")
+
+
 def table(columns: list[dict], rows: list[list[Any]]) -> str:
     """Ít cột thì kẻ bảng chữ đều nhau; nhiều cột thì mỗi dòng thành một đoạn, vì bảng rộng vỡ hàng trên điện thoại."""
+    if len(columns) > 3 and (compact := _compact(columns, rows)):
+        return compact
     shown = [[cell(v) for v in r] for r in rows[:MAX_ROWS]]
-    names = [c["name"].replace("_", " ") for c in columns]
+    names = [insight.name(c["name"]) for c in columns]
     widths = [max(len(x) for x in col) for col in zip(names, *shown)] if shown else []
     if len(names) <= 3 and len(names) > 1:
         numeric = [c["type"] == "numeric" for c in columns]

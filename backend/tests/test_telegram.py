@@ -147,3 +147,10 @@ def test_text_is_escaped_and_fits():
     wide = [{"name": f"c{i}", "type": "text"} for i in range(12)]
     message = telegram_text.join(["đầu", *[telegram_text.table(wide, [["&" * 60] * 12] * 10)] * 3])
     assert len(message) <= 4096 and message.endswith("xem trên web.")
+
+
+def test_many_number_columns_take_one_line_each():
+    columns = [{"name": "thang", "type": "text"}, *({"name": n, "type": "numeric"} for n in ("doanh_thu_nam_ngoai", "doanh_thu_nam_nay", "phan_tram_tang_truong"))]
+    out = telegram_text.table(columns, [[f"{m:02d}", 5620033000, None, -3.1] for m in range(1, 13)])
+    assert out.split("\n")[0] == "<i>Tháng: doanh thu năm ngoái | doanh thu năm nay | phần trăm tăng trưởng</i>"
+    assert out.split("\n")[1] == "<b>Tháng 1</b>: 5,62 tỷ | – | -3,1%" and "Tháng 12" in out and "Còn" not in out

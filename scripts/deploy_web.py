@@ -2,7 +2,7 @@
 
     npx wrangler login                                       # một lần, đăng nhập trên trình duyệt
     python scripts/deploy_web.py env --ten nhom28            # tạo .env.render để dán vào Render
-    python scripts/deploy_web.py web --ten nhom28 --api https://<tên>.onrender.com
+    python scripts/deploy_web.py web --ten nhom28 --api https://<tên>.onrender.com   # thêm --chi frontend để chỉ cập nhật web trợ lý
 
 --ten là tên miền workers.dev của tài khoản Cloudflare: web có địa chỉ https://tro-ly.<ten>.workers.dev.
 Giá trị Supabase đọc từ frontend/.env.local (địa chỉ và khóa anon, vốn là khóa công khai). Không gửi gì từ .env lên Cloudflare.
@@ -61,8 +61,8 @@ def run(folder: str, command: str, extra: dict[str, str] | None = None) -> None:
         sys.exit(f"Lỗi khi chạy `{command}` ở {folder}.")
 
 
-def build(name: str, api: str) -> None:
-    """Xuất ba web thành file tĩnh trong <web>/out."""
+def build(name: str, api: str, folders: list[str]) -> None:
+    """Xuất các web thành file tĩnh trong <web>/out."""
     urls = addresses(name)
     local = dotenv_values(ROOT / "frontend" / ".env.local")
     values = {k: local.get(k) or "" for k in ("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY")}
@@ -71,7 +71,7 @@ def build(name: str, api: str) -> None:
     values |= {
         "NEXT_PUBLIC_API_URL": api.rstrip("/"), "NEXT_PUBLIC_USE_MOCK": "false", "NEXT_PUBLIC_ASSISTANT_URL": urls["frontend"],
         "NEXT_PUBLIC_SHOP_URL": urls["shop"], "NEXT_PUBLIC_ADMIN_URL": urls["admin"], "NEXT_STATIC": "1"}
-    for folder in WEBS:
+    for folder in folders:
         print(f"\n== Build {folder}", flush=True)
         run(folder, "npm run build", values)
         out = ROOT / folder / "out"
@@ -87,14 +87,14 @@ def build(name: str, api: str) -> None:
                 f"/quan-ly {urls['admin']} 302\n/san-pham/:id /san-pham?id=:id 301\n/cua-hang/:id /cua-hang?id=:id 301\n", encoding="utf-8")
 
 
-def deploy(name: str, api: str) -> None:
+def deploy(name: str, api: str, folders: list[str]) -> None:
     urls = addresses(name)
-    build(name, api)
-    for folder in WEBS:
+    build(name, api, folders)
+    for folder in folders:
         print(f"\n== Đưa {folder} lên Cloudflare", flush=True)
         run(folder, "npx --yes wrangler deploy")
     print()
-    for url in urls.values():
+    for url in (urls[f] for f in folders):
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         try:
             with urllib.request.urlopen(request, timeout=30) as resp:
@@ -108,6 +108,7 @@ def main() -> None:
     parser.add_argument("viec", choices=["env", "build", "web"])
     parser.add_argument("--ten", required=True, help="tên miền workers.dev của tài khoản, ví dụ nhom28")
     parser.add_argument("--api", default="", help="địa chỉ backend trên Render")
+    parser.add_argument("--chi", choices=list(WEBS), help="chỉ làm một web, bỏ trống là cả ba")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?", args.ten):
         parser.error("--ten chỉ gồm chữ thường, số và dấu gạch ngang")
@@ -115,7 +116,7 @@ def main() -> None:
         return make_env(args.ten)
     if not re.fullmatch(r"https://[A-Za-z0-9.-]+/?", args.api):
         parser.error("--api phải là địa chỉ https của backend")
-    (build if args.viec == "build" else deploy)(args.ten, args.api)
+    (build if args.viec == "build" else deploy)(args.ten, args.api, [args.chi] if args.chi else list(WEBS))
 
 
 if __name__ == "__main__":

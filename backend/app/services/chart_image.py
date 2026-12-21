@@ -38,14 +38,6 @@ def _clean(text: str) -> str:
     return " ".join("".join(c for c in unicodedata.normalize("NFC", text) if unicodedata.category(c)[0] != "C" and unicodedata.category(c) != "So").split())
 
 
-def _short(value: float, column: str) -> str:
-    """Số gọn cho biểu đồ: 1,25 tỷ; 820 triệu. Số đầy đủ nằm trong bảng của tin nhắn."""
-    for size, unit in ((1e9, " tỷ"), (1e6, " triệu")):
-        if abs(value) >= size:
-            return f"{value / size:,.2f}".rstrip("0").rstrip(".").replace(",", "_").replace(".", ",").replace("_", ".") + unit
-    return insight._number(value, column).removesuffix(" đ")
-
-
 def _ticks(low: float, high: float) -> list[float]:
     """Bốn, năm vạch tròn số phủ hết dữ liệu, luôn có vạch 0."""
     low, high = min(low, 0.0), max(high, 0.0)
@@ -65,8 +57,10 @@ class _Canvas:
         self.image = Image.new("RGB", (WIDTH * SCALE, height * SCALE), GROUND)
         self.draw = ImageDraw.Draw(self.image)
 
-    def text(self, x: float, y: float, value: str, size: int, color: str = INK, anchor: str = "la", bold: bool = False) -> None:
-        self.draw.text((x * SCALE, y * SCALE), value, font=_font(size, bold), fill=color, anchor=anchor)
+    def text(self, x: float, y: float, value: str, size: int, color: str = INK, anchor: str = "la", bold: bool = False,
+             halo: int = 0) -> None:
+        """halo: viền màu nền quanh chữ, để đường kẻ đi qua không làm khó đọc."""
+        self.draw.text((x * SCALE, y * SCALE), value, font=_font(size, bold), fill=color, anchor=anchor, stroke_width=halo * SCALE, stroke_fill=GROUND)
 
     def line(self, points: list[tuple[float, float]], color: str, width: float) -> None:
         self.draw.line([(x * SCALE, y * SCALE) for x, y in points], fill=color, width=round(width * SCALE), joint="curve")
@@ -127,13 +121,13 @@ def _start(question: str, body: int, note: Optional[str]) -> tuple[_Canvas, floa
     return canvas, top
 
 
-def _bars(question: str, column: str, points: list[tuple[Any, float]], total: int) -> bytes:
+def _bars(question: str, across: str, column: str, points: list[tuple[Any, float]], total: int) -> bytes:
     """Cột nằm ngang: tên cửa hàng, sản phẩm dài vẫn đọc được trên điện thoại."""
     shown = points[:MAX_BARS]
     row = 58
     canvas, top = _start(question, len(shown) * row, f"Vẽ {len(shown)} dòng đầu trong {total} dòng" if total > len(shown) else None)
-    names = [_clean(insight._label(k)) for k, _ in shown]
-    numbers = [_short(v, column) for _, v in shown]
+    names = [_clean(insight._label(k, across)) for k, _ in shown]
+    numbers = [insight.short(v, column) for _, v in shown]
     left = PAD + min(360, max(_wide(n, 24) for n in names)) + 20
     side = max(_wide(n, 24, True) for n in numbers) + 14
     low, high = min(0.0, *(v for _, v in shown)), max(0.0, *(v for _, v in shown))
@@ -153,16 +147,18 @@ def _bars(question: str, column: str, points: list[tuple[Any, float]], total: in
     return canvas.png()
 
 
-def _axis(value: Any) -> str:
+def _axis(value: Any, across: str) -> str:
     """Nhãn trục thời gian ngắn: 3/26 thay cho tháng 3/2026."""
+    if number := insight._month_number(value, across):
+        return f"T{number}"
     parts = str(value)[:10].split("-")
     if len(parts) == 3 and not (parts[2] == "01" and str(value).endswith("T00:00:00")):
         return f"{int(parts[2])}/{int(parts[1])}"
     return f"{int(parts[1])}/{parts[0][2:]}" if len(parts) >= 2 and all(p.isdigit() for p in parts) else _clean(str(value))
 
 
-def _lines(question: str, column: str, real: list[tuple[Any, float]], guess: list[dict[str, Any]], note: Optional[str]) -> bytes:
-    body, legend = 560, 50 if guess else 0
+def _lines(question: str, across: str, column: str, real: list[tuple[Any, float]], guess: list[dict[str, Any]], note: Optional[str]) -> bytes:
+    body, legend = 590, 50 if guess else 0        # chừa đáy ảnh: Telegram đè giờ gửi lên góc phải
     canvas, top = _start(question, body, note)
     if guess:
         canvas.line([(PAD, top + 14), (PAD + 44, top + 14)], REAL, 4)
@@ -172,8 +168,10 @@ def _lines(question: str, column: str, real: list[tuple[Any, float]], guess: lis
     labels = [k for k, _ in real] + [p["month"] for p in guess]
     values = [v for _, v in real] + [p[k] for p in guess for k in ("value", "low", "high")]
     ticks = _ticks(min(values), max(values))
-    left = PAD + max(_wide(_short(t, column), 22) for t in ticks) + 18
-    right, upper, lower = WIDTH - PAD - 22, top + legend + 44, top + body - 46
+    if ticks[0] < 0 and min(values) - ticks[0] < (ticks[-1] - ticks[0]) * 0.13:       # chừa chỗ ghi số dưới mốc thấp
+        ticks.insert(0, ticks[0] - (ticks[1] - ticks[0]))
+    left = PAD + max(_wide(insight.short(t, column), 22) for t in ticks) + 18
+    right, upper, lower = WIDTH - PAD - 22, top + legend + 44, top + body - 76
 
     def x(i: int) -> float:
         return left + 14 + (right - left - 14) * i / max(1, len(labels) - 1)
@@ -183,8 +181,8 @@ def _lines(question: str, column: str, real: list[tuple[Any, float]], guess: lis
 
     for t in ticks:
         canvas.line([(left, y(t)), (WIDTH - PAD, y(t))], MUTED if t == 0 else GRID, 1.5)
-        canvas.text(left - 12, y(t), _short(t, column), 22, MUTED, "rm")
-    names = [_axis(k) for k in labels]
+        canvas.text(left - 12, y(t), insight.short(t, column), 22, MUTED, "rm")
+    names = [_axis(k, across) for k in labels]
     every = math.ceil(len(names) * (max(_wide(n, 22) for n in names) + 22) / (right - left)) or 1
     for i in range(len(names) - 1, -1, -every):         # tính từ cuối: mốc mới nhất luôn có nhãn
         canvas.text(x(i), lower + 16, names[i], 22, MUTED, "ma")
@@ -209,7 +207,7 @@ def _lines(question: str, column: str, real: list[tuple[Any, float]], guess: lis
     written: list[tuple[float, float]] = []
     for i, color in sorted(set(marks), reverse=True):      # chỉ ghi số ở mốc mới nhất và mốc cao nhất
         value = every_value[i]
-        text = _short(value, column)
+        text = insight.short(value, column)
         half = _wide(text, 24, True) / 2
         px = min(max(x(i), left + half), WIDTH - PAD - half)
         # Đường đi từ trên xuống thì ghi số ở dưới, để chữ không đè lên đường.
@@ -219,7 +217,7 @@ def _lines(question: str, column: str, real: list[tuple[Any, float]], guess: lis
             continue
         written.append((px, py))
         canvas.dot(x(i), y(value), color, 8)
-        canvas.text(px, py, text, 24, anchor="mt" if below else "mb", bold=True)
+        canvas.text(px, py, text, 24, anchor="mt" if below else "mb", bold=True, halo=5)
     return canvas.png()
 
 
@@ -230,7 +228,7 @@ def draw(question: str, resp: AskResponse) -> Optional[bytes]:
     if resp.forecast:
         f = resp.forecast
         real = [(h["month"], float(h["value"])) for h in f["history"]][-HISTORY:]
-        return _lines(question, f["metric"], real, f["points"], None) if len(real) > 1 and f["points"] else None
+        return _lines(question, "month", f["metric"], real, f["points"], None) if len(real) > 1 and f["points"] else None
     if not resp.chart or len(resp.rows) < 2:
         return None
     series = insight._series([c.model_dump() for c in resp.columns], resp.rows, resp.chart)
@@ -241,7 +239,8 @@ def draw(question: str, resp: AskResponse) -> Optional[bytes]:
     if len(points) < 2 or len({str(k) for k, _ in points}) < len(points):       # nhãn lặp: còn một cột nữa mà hình không thể hiện được
         return None
     if insight._is_time(across, points) and 3 <= len(points) <= MAX_POINTS and len(points) == len(resp.rows):
-        _, unfinished = insight._split_unfinished(across, points)
-        note = f"{insight._label(unfinished).capitalize()} chưa kết thúc nên số còn tăng" if unfinished and not insight._NOT_ADDITIVE.search(column) else None
-        return _lines(question, column, points, [], note)
-    return _bars(question, column, points, len(resp.rows))
+        columns = [c.model_dump() for c in resp.columns]
+        _, unfinished = insight._split_unfinished(across, points, insight._this_year(columns, column, question))
+        note = f"{insight._label(unfinished, across).capitalize()} chưa kết thúc nên số còn thay đổi" if unfinished else None
+        return _lines(question, across, column, points, [], note)
+    return _bars(question, across, column, points, len(resp.rows))

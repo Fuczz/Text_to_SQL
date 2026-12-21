@@ -41,7 +41,7 @@ def test_describe_never_sums_ratios_or_truncated_rows():
 
 def test_describe_edge_cases():
     assert "Không có dữ liệu" in insight.describe([], [])
-    assert insight.describe(_cols(so_don="numeric"), [[1234]]) == "Kết quả: so don là 1.234."
+    assert insight.describe(_cols(so_don="numeric"), [[1234]]) == "Kết quả: số đơn là 1.234."
     assert "không có dữ liệu" in insight.describe(_cols(tong_tien="numeric"), [[None]])
     assert "bằng nhau" in insight.describe(_cols(ten="text", so="numeric"), [["A", 2], ["B", 2]])
 
@@ -160,3 +160,22 @@ def test_learned_examples():
         assert retrieval.retrieve_examples("zebra tím bay ngang trời", 3, ADMIN)[0]["question"].startswith("zebra")
     finally:
         retrieval.set_learned([])
+
+
+def test_month_numbers_of_this_year_skip_the_unfinished_month():
+    now = dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).month
+    cols = _cols(thang="text", doanh_thu_nam_ngoai="numeric", doanh_thu_nam_nay="numeric", phan_tram_tang_truong="numeric")
+    rows = [[f"{m:02d}", 100.0, 100.0 + m, -99.0 if m == now else float(m)] for m in range(1, 13)]
+    text = insight.describe(cols, rows, {"x": "thang", "y": "phan_tram_tang_truong"})
+    assert f"Tháng {now} chưa hết" in text and "-99" not in text and "thấp nhất là tháng" in text
+    # Cột của năm ngoái, hay câu không nói năm nào: đủ 12 tháng, không bỏ tháng nào.
+    assert "chưa hết" not in insight.describe(cols, rows, {"x": "thang", "y": "doanh_thu_nam_ngoai"})
+    plain = _cols(thang="numeric", so_don="numeric")
+    counts = [[m, 10 + m] for m in range(1, 13)]
+    assert "chưa hết" not in insight.describe(plain, counts, None, False, "Số đơn từng tháng năm 2025")
+    assert "chưa hết" in insight.describe(plain, counts, None, False, "Số đơn từng tháng năm nay")
+
+
+def test_column_names_are_readable():
+    assert insight.name("phan_tram_tang_truong") == "phần trăm tăng trưởng" and insight.name("doanh_thu_nam_ngoai") == "doanh thu năm ngoái"
+    assert insight.name("cot_la") == "cot la"          # không biết thì không đoán dấu
