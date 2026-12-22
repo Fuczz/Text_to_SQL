@@ -19,7 +19,7 @@ from ai.types import UserContext
 from backend.app.config import settings
 from backend.app.guard import check_sql
 from backend.app.schemas import AskResponse
-from backend.app.services import insight
+from backend.app.services import basis, insight
 
 log = logging.getLogger("backend.memory")
 
@@ -80,7 +80,7 @@ def unpack(row: dict[str, Any], user: UserContext) -> Optional[dict[str, Any]]:
     fields = {k: v for k, v in saved.items() if k in _KEPT}
     if fields.keys() & _DATA and not (row["sql"] and check_sql(row["sql"], user, settings.max_rows).allowed):
         fields = {k: v for k, v in fields.items() if k not in _DATA}
-    return AskResponse(query_id=str(row["id"]), status=row["status"], sql=row["sql"],
+    return AskResponse(query_id=str(row["id"]), status=row["status"], sql=row["sql"], basis=basis.describe(row["sql"]) if row["status"] == "ok" else None,
                        meta={"saved": True, "edited": bool(saved.get("edited"))}, **fields).model_dump()
 
 

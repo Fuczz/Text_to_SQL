@@ -59,18 +59,20 @@ function Tile({ pin, first, last, busy, move, remove }: TileProps) {
       )}
       <div className="mt-auto flex flex-wrap items-center gap-2 text-xs text-muted">
         <span className="mr-auto">{at && `Số liệu lúc ${TIME.format(at)}`}</span>
-        <button onClick={refresh} className={SMALL_BUTTON}>
-          Làm mới
-        </button>
-        <button disabled={first || busy} onClick={() => move(-1)} aria-label={`Đưa ${pin.title} lên trước`} className={SMALL_BUTTON}>
-          ←
-        </button>
-        <button disabled={last || busy} onClick={() => move(1)} aria-label={`Đưa ${pin.title} ra sau`} className={SMALL_BUTTON}>
-          →
-        </button>
-        <button disabled={busy} onClick={remove} className={SMALL_BUTTON}>
-          Bỏ ghim
-        </button>
+        <span className="no-print contents">
+          <button onClick={refresh} className={SMALL_BUTTON}>
+            Làm mới
+          </button>
+          <button disabled={first || busy} onClick={() => move(-1)} aria-label={`Đưa ${pin.title} lên trước`} className={SMALL_BUTTON}>
+            ←
+          </button>
+          <button disabled={last || busy} onClick={() => move(1)} aria-label={`Đưa ${pin.title} ra sau`} className={SMALL_BUTTON}>
+            →
+          </button>
+          <button disabled={busy} onClick={remove} className={SMALL_BUTTON}>
+            Bỏ ghim
+          </button>
+        </span>
       </div>
     </section>
   );
@@ -97,7 +99,18 @@ export default function BoardPage() {
       retry={reload}
       loading={!pins}
     >
-      {pins && <BoardBuilder pinned={pins.length} onPinned={reload} />}
+      {!!pins?.length && (
+        <div className="no-print flex justify-end">
+          <button onClick={() => window.print()} className={SMALL_BUTTON} title="Chọn “Lưu dưới dạng PDF” trong hộp thoại in để có file PDF">
+            In hoặc lưu PDF
+          </button>
+        </div>
+      )}
+      {pins && (
+        <div className="no-print">
+          <BoardBuilder pinned={pins.length} onPinned={reload} />
+        </div>
+      )}
       {pins?.length === 0 && (
         <div className="frost rise rounded-3xl px-5 py-8 text-center">
           <p className="text-muted">Chưa ghim ô nào. Tả bảng bạn cần ở trên, hoặc hỏi một câu rồi bấm “Ghim lên bảng của tôi” dưới câu trả lời.</p>
@@ -119,8 +132,10 @@ export default function BoardPage() {
           />
         ))}
       </div>
-      {!!pins?.length && <ReportCard />}
-      {pins && <TelegramCard />}
+      <div className="no-print space-y-4">
+        {!!pins?.length && <ReportCard />}
+        {pins && <TelegramCard />}
+      </div>
     </Page>
   );
 }

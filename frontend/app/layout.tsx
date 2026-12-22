@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import type { ReactNode } from "react";
 import Backdrop from "@/components/Backdrop";
+import ServerWaking from "@/components/ServerWaking";
 import { MOTION_SCRIPT } from "@/lib/motion-script";
 import "./globals.css";
 
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="min-h-dvh">
         <Backdrop />
+        <ServerWaking />
         {children}
       </body>
     </html>

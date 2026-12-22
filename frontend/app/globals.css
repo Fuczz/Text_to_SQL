@@ -644,3 +644,48 @@ details {
 .no-scrollbar {
   scrollbar-width: none;
 }
+
+/* In hoặc lưu PDF (nút ở trang Bảng của tôi): nền trắng chữ đen, bỏ thanh điều hướng, nút bấm và hiệu ứng. */
+@media print {
+  :root {
+    --ground: #fff;
+    --ink: #111;
+    --muted: #444;
+    --line: #ccc;
+    --chart: #1f6f8b;
+    --glass: none;
+    --frost: none;
+    --well: #fff;
+    --solid: #fff;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #111;
+  }
+  header,
+  nav,
+  .backdrop,
+  .no-print,
+  [aria-live] {
+    display: none !important;
+  }
+  .frost,
+  .glass {
+    background: #fff !important;
+    border: 1px solid #ccc !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+  .frost::before,
+  .frost::after {
+    display: none !important;
+  }
+  .frost {
+    break-inside: avoid;
+  }
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

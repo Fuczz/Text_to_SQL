@@ -47,9 +47,14 @@ HELP = """Gõ câu hỏi bằng tiếng Việt, ví dụ:
 • Dự báo doanh thu 3 tháng tới
 
 /bang xem nhanh các ô đã ghim
+/sql xem câu SQL của câu trả lời vừa rồi
 /moi bắt đầu cuộc trò chuyện mới
-/huy ngắt kết nối với tài khoản"""
-COMMANDS = [("bang", "Xem nhanh các ô đã ghim"), ("moi", "Bắt đầu cuộc trò chuyện mới"), ("trogiup", "Cách dùng"), ("huy", "Ngắt kết nối tài khoản")]
+/huy ngắt kết nối với tài khoản
+
+Bật "Báo khi có số liệu bất thường" ở trang Bảng của tôi thì bot tự nhắn khi các ô đã ghim có số lạ."""
+COMMANDS = [("bang", "Xem nhanh các ô đã ghim"), ("sql", "Xem câu SQL của câu trả lời vừa rồi"), ("moi", "Bắt đầu cuộc trò chuyện mới"),
+            ("trogiup", "Cách dùng"), ("huy", "Ngắt kết nối tài khoản")]
+MAX_REPORT_PICTURES = 3
 
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="telegram")
 _busy: set[int] = set()                         # cuộc trò chuyện đang được trả lời
@@ -165,7 +170,40 @@ def _ask(chat: int, question: str, user: UserContext, conversation: Optional[uui
     except TelegramError:
         pass        # chỉ là dòng "đang soạn tin"
     resp = ask_service.ask(question, user, history, cid, use_grant=False)
-    send(chat, telegram_text.answer(resp), resp.suggestions, _picture(question, resp))
+    send(chat, telegram_text.answer(resp) + _web_link(cid), resp.suggestions, _picture(question, resp))
+
+
+def _web_link(conversation: Optional[str]) -> str:
+    """Mở đúng cuộc trò chuyện này trên web: bảng đầy đủ, biểu đồ, tải Excel."""
+    base = settings.assistant_url.rstrip("/")
+    if not (conversation and base.startswith("https://")):
+        return ""
+    return f'\n\n<a href="{escape(base)}/chat?c={conversation}">Mở trên web</a>'
+
+
+def _last_sql(chat: int, user: UserContext, conversation: Optional[uuid.UUID]) -> str:
+    if conversation is None:
+        return "Chưa có câu trả lời nào trong cuộc trò chuyện này."
+    with quick(app_engine) as conn:
+        sql = conn.execute(text("SELECT sql FROM app.query_logs WHERE user_id = :u AND conversation_id = :c AND sql IS NOT NULL"
+                                " AND NOT hidden ORDER BY created_at DESC LIMIT 1"), {"u": user.user_id, "c": conversation}).scalar_one_or_none()
+    return f"<pre>{escape(sql[:3500])}</pre>" if sql else "Câu trả lời vừa rồi không có câu SQL nào."
+
+
+def report(chat: int, items: list[dict[str, Any]], alert: Optional[dict[str, list[dict]]] = None) -> None:
+    """Báo cáo tuần (alert None) hoặc tin báo bất thường cho các ô đã ghim, gửi bằng bot. Báo cáo tuần kèm ảnh biểu đồ."""
+    if alert is not None:
+        return send(chat, telegram_text.alert(items, alert))
+    send(chat, "<b>Báo cáo tuần</b>\n\n" + telegram_text.board(items))
+    drawn = 0
+    for item in items:
+        data = item["data"]
+        if drawn >= MAX_REPORT_PICTURES or not data:
+            continue
+        picture = _picture(item["title"], AskResponse(status="ok", **{k: data[k] for k in ("columns", "rows", "chart")}))
+        if picture:
+            send(chat, f"<b>{escape(item['title'])}</b>", photo=picture)
+            drawn += 1
 
 
 def _picture(question: str, resp: AskResponse) -> Optional[bytes]:
@@ -197,6 +235,8 @@ def _reply(chat: int, words: str) -> None:
         return send(chat, "Đã bắt đầu cuộc trò chuyện mới.")
     if command == "/bang":
         return send(chat, telegram_text.board(reports.collect(user)))
+    if command == "/sql":
+        return send(chat, _last_sql(chat, user, link["conversation_id"]))
     if command:
         return send(chat, HELP)
     return _ask(chat, words, user, link["conversation_id"])

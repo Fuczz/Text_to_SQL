@@ -12,7 +12,7 @@ from pathlib import Path
 from string import Template
 from typing import Optional
 
-from . import llm_gateway, semantic
+from . import llm_gateway, semantic, sql_fix
 from .retrieval import retrieve_examples, retrieve_tables
 from .types import AIResult, Turn, UserContext
 
@@ -53,7 +53,7 @@ def _to_result(data: dict, resp: llm_gateway.LLMResponse) -> AIResult:
     status = data.get("status") or "ok"
     if status not in ("ok", "needs_clarification"):
         status = "ok"
-    sql = (data.get("sql") or "").strip().rstrip(";").strip() or None
+    sql = sql_fix.month_literals((data.get("sql") or "").strip().rstrip(";").strip()) or None
     if status == "ok" and not sql:
         return AIResult(status="error", explanation="LLM không sinh được câu SQL.", meta=_meta(resp))
     chart = data.get("chart") if isinstance(data.get("chart"), dict) else None

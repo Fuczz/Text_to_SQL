@@ -49,3 +49,36 @@ def test_provider_errors_are_not_shown_to_the_user(monkeypatch):
     out = pipeline._call("câu hỏi", None)
     assert out.status == "error" and "hỏi lại" in out.explanation
     assert not any(word in out.explanation for word in ("litellm", "503", "http", "gemini"))
+
+
+def test_all_models_share_one_waiting_time(monkeypatch):
+    """Model đầu ăn gần hết thời gian thì model sau chỉ được phần còn lại; hết hẳn thì báo lỗi luôn."""
+    clock, waits = [0.0], []
+
+    def completion(**kw):
+        waits.append((kw["model"], kw["timeout"]))
+        clock[0] += {"a": 30, "b": 13.5}.get(kw["model"], 0)
+        raise ex.Timeout("chậm", kw["model"], "gemini")
+
+    monkeypatch.setattr(litellm, "completion", completion)
+    monkeypatch.setattr(llm_gateway.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(llm_gateway, "configured_models", lambda: ["a", "b", "c"])
+    monkeypatch.setattr(llm_gateway, "_resting", {})
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("LLM_TOTAL_SECONDS", "45")
+    with pytest.raises(llm_gateway.LLMError, match="hết thời gian"):
+        llm_gateway.chat("s", "u")
+    assert waits == [("a", 30), ("b", 15)]
+
+
+def test_no_money_rests_for_an_hour(monkeypatch):
+    def completion(**kw):
+        if kw["model"] == "a":
+            raise ex.RateLimitError("You exceeded your current quota", "gemini", "a")
+        return _reply()
+
+    monkeypatch.setattr(litellm, "completion", completion)
+    monkeypatch.setattr(llm_gateway, "configured_models", lambda: ["a", "b"])
+    monkeypatch.setattr(llm_gateway, "_resting", {})
+    llm_gateway.chat("s", "u")
+    assert llm_gateway._resting["a"] - llm_gateway.time.monotonic() > 3000

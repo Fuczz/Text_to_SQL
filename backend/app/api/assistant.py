@@ -343,7 +343,8 @@ def report_settings(user: UserContext = Depends(get_current_user)) -> dict:
     except ProgrammingError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="Chưa chạy migration 006 nên chưa dùng được báo cáo qua email") from exc
     return {**(row or {"weekly_day": None, "alerts": False, "hour": 7, "last_error": None}),
-            "email": reports.address_of(user.user_id), "ready": reports.configured()}
+            "email": reports.address_of(user.user_id), "ready": reports.configured(),
+            "telegram": reports.telegram_chat(user.user_id) is not None, "bot": bool(settings.telegram_bot_token)}
 
 
 @router.put("/reports")

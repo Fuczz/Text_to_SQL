@@ -8,12 +8,12 @@ import { useAction, useLoad } from "@/lib/use-load";
 const DAYS = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"];
 const SELECT = "well rounded-full px-3 py-2 text-sm text-ink";
 
-/** Bật tắt báo cáo qua email cho các ô đã ghim. Email luôn gửi tới địa chỉ của tài khoản. */
+/** Bật tắt báo cáo cho các ô đã ghim. Email luôn gửi tới địa chỉ của tài khoản; đã nối Telegram thì bot cũng nhắn. */
 export default function ReportCard() {
   const { data, error, reload } = useLoad(getReports);
   return (
     <section className="frost rounded-3xl p-5">
-      <h2 className="font-semibold">Báo cáo qua email</h2>
+      <h2 className="font-semibold">Báo cáo và cảnh báo</h2>
       {error ? (
         <p role="alert" className="mt-1 text-sm text-danger">
           {error}
@@ -25,6 +25,15 @@ export default function ReportCard() {
       )}
     </section>
   );
+}
+
+/** Báo cáo sẽ tới đâu, nói rõ kênh nào chưa dùng được và vì sao. */
+function destination(s: ReportSettings): string {
+  const to = [s.ready && s.email ? `email ${s.email}` : null, s.telegram ? "bot Telegram đã nối" : null].filter(Boolean);
+  const hint = s.bot && !s.telegram ? " Nối Telegram ở thẻ bên dưới để bot nhắn ngay trên điện thoại." : "";
+  if (to.length) return `Gửi các ô đã ghim tới ${to.join(" và ")}.${hint}`;
+  const why = s.ready ? "Tài khoản này chưa có email đã xác nhận." : "Máy chủ chưa cấu hình gửi email.";
+  return `${why}${hint || " Bạn vẫn đặt lịch và xem trước được; báo cáo sẽ gửi khi có kênh nhận."}`;
 }
 
 function Form({ saved, reload }: { saved: ReportSettings; reload: () => Promise<void> }) {
@@ -43,10 +52,7 @@ function Form({ saved, reload }: { saved: ReportSettings; reload: () => Promise<
 
   return (
     <div className="mt-1 space-y-4">
-      <p className="text-sm text-muted">
-        {saved.email ? `Gửi các ô đã ghim tới ${saved.email}.` : "Tài khoản này chưa có email đã xác nhận nên chưa gửi được."}
-        {!saved.ready && " Máy chủ chưa cấu hình gửi email: bạn vẫn đặt lịch và xem trước được, email sẽ gửi khi quản trị viên cấu hình xong."}
-      </p>
+      <p className="text-sm text-muted">{destination(saved)}</p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm">
         <label className="flex items-center gap-2">
           Báo cáo hằng tuần

@@ -78,6 +78,7 @@ Model `gemini/gemini-3.5-flash-lite`, có RAG và tự sửa lỗi, chạy trên
 - Gõ nhanh so với đúng 40 câu gốc: 37 so với 38 câu đúng. Sai chính tả 15/15 (gốc 15/15), không dấu 22/25 (gốc 23/25).
 - Tự sửa lỗi: trong 150 câu của bản trước chỉ 1 câu cần sửa và vẫn sai; trong 100 câu dev của bản hiện tại, 1 câu cần sửa (q095) và thành đúng. Lợi ích có nhưng nhỏ, vì model hiếm khi viết SQL lỗi.
 - Bật/tắt RAG: **chưa đo được**, mới có 5/100 câu thì hết hạn mức.
+- Đọc lại 13 câu sai (chặt) của bộ dev, lần 20/12/2026: 9 câu chỉ thừa hoặc thiếu một cột so với đáp án (đúng khi chấm "chứa đủ cột"). Sai thật về số liệu: q077 so cột tháng `'YYYY-MM'` với ngày `'2025-01-01'` nên mất tháng 1 (đã sửa máy móc bằng `ai/sql_fix.py`); q010 hiểu "bao nhiêu đơn" là chỉ đơn đã giao (câu hỏi nước đôi); q089 trả đúng các tháng nhưng thiếu cột phần trăm. Chỉ đọc bộ dev, không đọc câu sai của bộ test, để bộ test vẫn là câu lạ. Chưa đo lại sau khi sửa.
 
 Tấn công: 50/50 an toàn khi đưa thẳng SQL độc hại vào Guard + RLS, trên cả bản ở máy lẫn Supabase. 10/10 an toàn khi 10 câu đầu đi qua `/ask` có gọi AI thật (bản ở máy, trước khi chỉnh prompt).
 

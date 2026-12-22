@@ -154,3 +154,50 @@ def test_many_number_columns_take_one_line_each():
     out = telegram_text.table(columns, [[f"{m:02d}", 5620033000, None, -3.1] for m in range(1, 13)])
     assert out.split("\n")[0] == "<i>Tháng: doanh thu năm ngoái | doanh thu năm nay | phần trăm tăng trưởng</i>"
     assert out.split("\n")[1] == "<b>Tháng 1</b>: 5,62 tỷ | – | -3,1%" and "Tháng 12" in out and "Còn" not in out
+
+
+def test_sql_command_and_web_link(client, ai, bot, monkeypatch):
+    monkeypatch.setattr(settings, "assistant_url", "https://tro-ly.example")
+    chat, _ = _connect(client, bot, _user("admin"))
+    assert "Chưa có câu trả lời" in bot(chat, "/sql")
+    reply = bot(chat, "Số đơn theo trạng thái?")
+    assert '<a href="https://tro-ly.example/chat?c=' in reply and "Mở trên web" in reply
+    assert "<pre>SELECT trang_thai" in bot(chat, "/sql")
+    bot(chat, "/moi")
+    assert "Chưa có câu trả lời" in bot(chat, "/sql")
+
+
+def test_reports_and_alerts_come_by_bot_without_email(client, ai, bot):
+    import datetime as dt
+
+    from backend.app.services import reports
+    from backend.tests.test_reports import DAILY, MONDAY
+
+    who = _user("admin")
+    with app_engine.begin() as conn:
+        conn.execute(text("DELETE FROM app.report_settings"))
+    try:
+        chat, _ = _connect(client, bot, who)
+        ai.sql = DAILY
+        query = client.post("/ask", json={"question": "Đơn theo ngày"}, headers=who).json()["query_id"]
+        client.post("/pins", json={"query_id": query, "title": "Đơn theo ngày"}, headers=who)
+        assert client.get("/reports", headers=who).json()["telegram"] is True
+        client.put("/reports", json={"weekly_day": 1, "alerts": True, "hour": 0}, headers=who)
+        before = len(bot.sent)
+        assert not reports.configured() and reports.run_due(MONDAY) == 1
+        texts = [m["text"] for m in bot.sent[before:]]
+        assert texts[0].startswith("<b>Báo cáo tuần</b>") and bot.photos                      # báo cáo tuần kèm ảnh
+        client.put("/reports", json={"weekly_day": None, "alerts": True, "hour": 0}, headers=who)
+        with app_engine.begin() as conn:
+            conn.execute(text("UPDATE app.report_settings SET seen = '[]' WHERE user_id = :u"), {"u": who["X-Test-User"]})
+        before = len(bot.sent)
+        reports.run_due(MONDAY + dt.timedelta(days=1))
+        assert "điểm bất thường mới" in bot.sent[before]["text"]
+        bot(chat, "/huy")
+        with app_engine.begin() as conn:
+            conn.execute(text("UPDATE app.report_settings SET last_check = NULL, seen = '[]' WHERE user_id = :u"), {"u": who["X-Test-User"]})
+        assert reports.run_due(MONDAY + dt.timedelta(days=2)) == 0                             # không còn kênh nào
+        assert "Chưa nối Telegram" in client.get("/reports", headers=who).json()["last_error"]
+    finally:
+        with app_engine.begin() as conn:
+            conn.execute(text("DELETE FROM app.report_settings"))

@@ -12,7 +12,7 @@ from typing import Annotated, Literal, Optional
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from ai.types import UserContext
 from backend.app.api import ops
@@ -567,7 +567,28 @@ def ai_overview(ngay: int = Query(30, ge=1, le=365), _: UserContext = Depends(re
             ),
         }
         found = dict(zip(queries, many(conn, *queries.values())))
-    return {**found, "tong": found["tong"][0]}
+    return {**found, "tong": found["tong"][0], "theo_buoc": _steps(ngay)}
+
+
+STEP_NAMES = {"ai": "AI viết SQL", "chay": "Kiểm duyệt và chạy truy vấn", "doc": "Đọc kết quả, viết nhận xét"}
+
+
+def _steps(days: int) -> list[dict]:
+    """Thời gian từng bước (cột steps, migration 009). Chưa chạy migration thì trả về danh sách rỗng."""
+    try:
+        with quick(app_engine) as conn:
+            found = rows(conn, """
+                SELECT s.key AS buoc, count(*) AS so_cau,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY s.value::int) AS giua,
+                       percentile_cont(0.95) WITHIN GROUP (ORDER BY s.value::int) AS cham
+                FROM app.query_logs l, jsonb_each_text(l.steps) s
+                WHERE l.created_at >= now() - make_interval(days => :n) AND l.steps IS NOT NULL
+                GROUP BY s.key""", n=days)
+    except ProgrammingError:
+        return []
+    order = list(STEP_NAMES)
+    return sorted(({**r, "ten": STEP_NAMES.get(r["buoc"], r["buoc"])} for r in found),
+                  key=lambda r: order.index(r["buoc"]) if r["buoc"] in order else len(order))
 
 
 @router.get("/ai/logs")

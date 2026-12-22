@@ -3,6 +3,7 @@
 import { useId, useState, type CSSProperties, type FormEvent } from "react";
 import { ApprovalForm, ResultActions, SqlPanel } from "@/components/AnswerActions";
 import AnalysisView from "@/components/AnalysisView";
+import BasisNote from "@/components/BasisNote";
 import ComparisonNote from "@/components/ComparisonNote";
 import CrossCheck from "@/components/CrossCheck";
 import ForecastView from "@/components/ForecastView";
@@ -226,6 +227,7 @@ export default function AnswerCard({ question, response, onAsk, onResult, savedA
               <Reveal text={response.explanation} />
             </p>
           )}
+          {response.basis && <BasisNote basis={response.basis} onAsk={onAsk} />}
           {response.comparison && <ComparisonNote comparison={response.comparison} />}
           {(!savedAt || response.columns.length > 0) && <ResultView data={response} />}
           {response.query_id && <ResultActions queryId={response.query_id} question={question} response={response} />}

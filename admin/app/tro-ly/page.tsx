@@ -73,6 +73,29 @@ function Health() {
           </table>
         </section>
       </div>
+      <section className="card overflow-hidden">
+        <h2 className="p-4 pb-1 font-semibold">Thời gian từng bước</h2>
+        <p className="px-4 pb-3 text-sm text-muted">Câu dùng lại SQL đã có thì bước AI gần như bằng 0. Bước nào chậm nhất là chỗ nên tối ưu trước.</p>
+        {kept.theo_buoc.length ? (
+          <table className="grid-table">
+            <thead>
+              <tr><th>Bước</th><th className="num">Số câu</th><th className="num">Thường gặp</th><th className="num">Chậm nhất 5% câu</th></tr>
+            </thead>
+            <tbody>
+              {kept.theo_buoc.map((s) => (
+                <tr key={s.buoc}>
+                  <td>{s.ten}</td>
+                  <td data-label="Số câu" className="num">{num(s.so_cau)}</td>
+                  <td data-label="Thường gặp" className="num">{seconds(s.giua)}</td>
+                  <td data-label="Chậm nhất 5% câu" className="num">{seconds(s.cham)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="px-4 pb-4 text-sm text-muted">Chưa có số đo. Cần chạy migration 009, rồi hỏi trợ lý vài câu.</p>
+        )}
+      </section>
     </div>
   );
 }

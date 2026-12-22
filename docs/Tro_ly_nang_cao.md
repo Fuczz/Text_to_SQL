@@ -6,6 +6,8 @@ Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_emai
 
 - `POST /ask` có thêm trạng thái `needs_approval` và các trường `insight`, `anomalies`, `suggestions`, `approval_tables`. Các trường cũ giữ nguyên.
 - `POST /ask` có thêm `comparison`: khác gì so với lần trước chạy cùng câu SQL.
+- `POST /ask` có thêm `basis`: câu SQL tính trên bảng nào, lọc điều kiện gì, nói bằng lời; kèm câu hỏi để tính lại cho năm khác.
+- `GET /admin/ai/overview` có thêm `theo_buoc`: thời gian từng bước (cần migration 009). `GET /reports` có thêm `telegram` và `bot`.
 - `GET /semantic-layer` có thêm `version`; `PUT /semantic-layer` đã hoạt động (trước đây trả 501).
 - Vai trò `quan_ly` có thêm `can_duyet` trong `data/semantic_layer.yaml`.
 
@@ -24,7 +26,7 @@ Cần chạy `supabase/migrations/005_tro_ly_nang_cao.sql` và `006_bao_cao_emai
 | `POST /check` | mọi người | Kiểm tra chéo một câu đã có kết quả (`query_id`), tính vào hạn mức câu hỏi trong ngày |
 | `POST /boards/draft` | mọi người | Dựng bản nháp nhiều ô từ một câu mô tả; ghim từng ô qua `/pins` như cũ |
 | `GET /telegram`, `POST/DELETE /telegram/link` | mọi người | Xem, nối, ngắt bot Telegram |
-| `GET/PUT /reports`, `GET /reports/preview`, `POST /reports/test` | mọi người | Báo cáo qua email cho ô đã ghim |
+| `GET/PUT /reports`, `GET /reports/preview`, `POST /reports/test` | mọi người | Báo cáo qua email và bot Telegram cho ô đã ghim |
 | `GET/POST /approvals`, `/{id}/decide`, `/{id}/run` | quản lý xin, admin duyệt | Truy vấn dữ liệu nhạy cảm |
 | `PUT /semantic-layer`, `/versions`, `/versions/{id}/restore`, `/suggest` | admin | Sửa, quay lại bản cũ, nhờ AI viết mô tả |
 | `GET/POST/DELETE /admin/examples` | admin | Nhận câu trả lời đúng làm câu mẫu |
@@ -100,20 +102,25 @@ Cần migration 007 và `TELEGRAM_BOT_TOKEN`; thiếu token thì bot không ch�
 
 - **Nối tài khoản:** nút ở trang Bảng của tôi tạo liên kết `t.me/<bot>?start=<mã>`. Mã dùng một lần, hết hạn sau 10 phút, CSDL chỉ giữ bản băm. Một cuộc trò chuyện chỉ nối với một tài khoản.
 - **Ảnh biểu đồ:** câu có biểu đồ hoặc dự báo thì bot gửi kèm ảnh, vẽ bằng Pillow ngay trên máy chủ (`backend/app/services/chart_image.py`), không gửi số liệu cho dịch vụ bên ngoài. Kết quả một số, bảng chữ hay bảng có nhãn lặp thì chỉ gửi chữ. Ảnh hỏng thì câu trả lời bằng chữ vẫn được gửi.
+- **Mỗi câu trả lời** có dòng "Chỉ tính ..." (điều kiện lọc nói bằng lời) và liên kết **Mở trên web** tới đúng cuộc trò chuyện. Lệnh `/sql` gửi câu SQL của câu trả lời vừa rồi.
+- **Báo cáo và cảnh báo:** bật ở trang Bảng của tôi thì bot gửi báo cáo tuần (kèm tối đa 3 ảnh biểu đồ) và nhắn khi ô đã ghim có điểm bất thường mới. Không cần cấu hình email.
 - **Quyền:** mỗi tin nhắn đọc lại vai trò và trạng thái khóa, tính vào hạn mức trong ngày, qua đủ Guard, RLS và che dữ liệu.
 - **Không gửi dữ liệu phải xin duyệt**, kể cả khi đã được duyệt: người dùng mở web để xem.
 - Chỉ trả lời trong trò chuyện riêng, không trả lời trong nhóm.
 - **Nhận tin:** có `PUBLIC_URL` (Render tự đặt `RENDER_EXTERNAL_URL`) thì dùng webhook có mã bí mật ở header; không có thì backend tự hỏi Telegram.
 
-## Báo cáo qua email
+## Báo cáo qua email và Telegram
 
-Mỗi người tự bật ở cuối trang **Bảng của tôi**: báo cáo hằng tuần, và cảnh báo khi một ô đã ghim có điểm bất thường mới (kiểm tra mỗi ngày một lần, điểm đã báo thì không báo lại).
+Mỗi người tự bật ở cuối trang **Bảng của tôi**. Báo cáo gửi qua email (nếu máy chủ có SMTP và tài khoản có email đã xác nhận) và qua bot Telegram (nếu đã nối); kênh nào có thì gửi kênh đó. Nút **In hoặc lưu PDF** ở đầu trang in các ô đã ghim trên nền trắng, bỏ nút bấm và thanh điều hướng; chọn "Lưu dưới dạng PDF" trong hộp thoại in để có file.
 
+Lịch gửi:: báo cáo hằng tuần, và cảnh báo khi một ô đã ghim có điểm bất thường mới (kiểm tra mỗi ngày một lần, điểm đã báo thì không báo lại).
+
+- Báo cáo hằng tuần, và cảnh báo khi một ô đã ghim có điểm bất thường mới (kiểm tra mỗi ngày một lần, điểm đã báo thì không báo lại).
 - Chỉ gửi tới email của chính tài khoản, không nhập được địa chỉ khác.
 - Câu truy vấn chạy lại theo quyền hiện tại. Dữ liệu phải xin duyệt **không bao giờ** đưa vào email, kể cả khi đã được duyệt.
 - Gửi lỗi thì một giờ sau thử lại, lý do hiện trên trang.
 - Muốn gửi thật, điền `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `ASSISTANT_URL` trong `.env`. Với Gmail, dùng [mật khẩu ứng dụng](https://myaccount.google.com/apppasswords). Để trống thì vẫn xem trước được.
-- Backend phải đang chạy vào giờ gửi. Gói Render miễn phí ngủ khi không ai dùng, nên email sẽ đi trễ tới lúc có người mở web trong ngày hôm đó; hôm đó không ai mở thì bỏ lỡ.
+- Backend phải đang chạy vào giờ gửi. Gói Render miễn phí ngủ khi không ai dùng, nên báo cáo sẽ đi trễ tới lúc có người mở web trong ngày hôm đó; hôm đó không ai mở thì bỏ lỡ.
 
 ## Nhớ cuộc trò chuyện và so với lần trước
 
@@ -129,8 +136,24 @@ Mỗi câu trả lời được lưu vào `app.query_logs.answer` để mở l�
 
 Người dùng bấm 👍 → câu vào mục **Câu mẫu** → admin đọc lại SQL rồi nhận → AI dùng ngay. Hệ thống từ chối câu thuộc bộ test (so mã băm trong `data/test_questions.sha256`), câu còn mã của một người cụ thể và SQL không qua được Guard. Đổi bộ test thì tạo lại file mã băm; có test nhắc nếu quên.
 
+## Dựa trên dữ liệu nào
+
+Dưới mỗi câu trả lời có dòng "Dựa trên ... · chỉ tính ...", đọc thẳng từ câu SQL đã chạy (`backend/app/services/basis.py`), không nhờ AI. Ví dụ: "chỉ tính trạng thái là “Đã giao”; ngày đặt từ 01/01/2025". Điều kiện không dịch được ra lời thì đếm thành "n điều kiện khác, xem trong câu SQL", không đoán. Câu SQL chỉ nói tới đúng một năm thì có nút **Xem năm ...** để hỏi tiếp cho năm liền trước, liền sau (lượt này vẫn gọi AI vì là câu hỏi mới).
+
+Tên cột không dấu (`ngay_dat`) được viết có dấu theo một bảng từ trong `insight.py`; tên có chữ nào không có trong bảng thì giữ nguyên, không thêm dấu nửa vời.
+
+## Sửa SQL máy móc
+
+`ai/sql_fix.py` sửa một lỗi AI hay mắc mà tập dev tìm ra: so cột tháng dạng chữ `'YYYY-MM'` với ngày đầy đủ (`thang_gui >= '2025-01-01'` làm mất cả tháng 1). Chỉ đổi khi chắc cùng nghĩa (mốc đầu tháng với `>=`, `<`, `=`; mốc cuối tháng với `<=`, `>`), còn lại để nguyên.
+
+## Tốc độ
+
+- **Máy chủ ngủ:** mở web là gọi đánh thức ngay. Lượt gọi nào chờ quá 6 giây khi máy chủ chưa trả lời lần nào trong 10 phút thì web báo "Máy chủ đang khởi động lại", để người dùng không tưởng web treo.
+- **Model lỗi:** mọi model dùng chung 45 giây (`LLM_TOTAL_SECONDS`); model đầu chậm thì model sau chỉ còn phần còn lại. Model báo hết tiền hay hết hạn mức ngày được cho nghỉ 1 giờ thay vì 2 phút.
+- **Thời gian từng bước:** mỗi câu ghi thời gian AI viết SQL, kiểm duyệt và chạy, đọc kết quả vào `app.query_logs.steps` (migration 009). Trang quản trị → Trợ lý → Tình hình có bảng thời gian thường gặp và chậm nhất 5% câu của từng bước. Chưa chạy migration thì backend tự bỏ cột này và ghi nhật ký như cũ.
+
 ## Chi phí và bộ nhớ đệm
 
 - Mỗi câu hỏi ghi token vào, token ra và số tiền ước lượng theo bảng giá của LiteLLM. Dùng gói miễn phí thì số này là giá trị quy đổi, không phải tiền thật.
-- Câu hỏi giống hệt của cùng vai trò, cùng cửa hàng dùng lại câu SQL cũ trong 1 giờ, dữ liệu vẫn truy vấn lại (kết quả giữ tối đa 1 phút). Bấm 👎 hoặc sửa Semantic Layer thì AI làm lại từ đầu. Câu dùng lại không bị trừ vào giới hạn mỗi ngày.
+- Câu hỏi cùng ý của cùng vai trò, cùng cửa hàng dùng lại câu SQL cũ trong 1 giờ. "Cùng ý" là sau khi bỏ chữ đệm ("cho tôi biết", "là bao nhiêu", "nhé" ở cuối câu) và gộp cách nói chắc chắn cùng nghĩa ("doanh số", "bán được bao nhiêu tiền" → "doanh thu"; "shop" → "cửa hàng"); số, ký hiệu so sánh và từ chỉ thời gian giữ nguyên. Có test bảo đảm không câu nào trong bộ dev, test và câu mẫu bị gộp nhầm với câu có SQL khác. Dữ liệu vẫn truy vấn lại (kết quả giữ tối đa 1 phút). Bấm 👎 hoặc sửa Semantic Layer thì AI làm lại từ đầu. Câu dùng lại không bị trừ vào giới hạn mỗi ngày.
 - Model vừa quá tải được cho nghỉ 2 phút, trong lúc đó câu hỏi đi thẳng model dự phòng.

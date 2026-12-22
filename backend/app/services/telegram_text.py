@@ -82,6 +82,13 @@ def _bars(result: dict[str, Any]) -> Optional[str]:
     return f"<b>Theo {escape(d['name'][0].lower() + d['name'][1:])}</b>\n" + "\n".join(lines)
 
 
+def _basis(found: Optional[dict[str, Any]]) -> Optional[str]:
+    if not found or not (found["filters"] or found["other"]):
+        return None
+    lines = [*found["filters"], *([f"{found['other']} điều kiện khác, gõ /sql để xem"] if found["other"] else [])]
+    return "<i>Chỉ tính " + escape("; ".join(lines)) + "</i>"
+
+
 def answer(resp: AskResponse) -> str:
     if resp.status == "needs_clarification":
         return escape(_cut(resp.clarification or "Bạn nói rõ hơn được không?", 1500))
@@ -104,10 +111,21 @@ def answer(resp: AskResponse) -> str:
     return join([
         f"<b>{escape(_cut(resp.insight, 1000))}</b>" if resp.insight else None,
         escape(_cut(resp.explanation, 800)) if resp.explanation else None,
+        _basis(resp.basis),
         table(columns, resp.rows) if len(resp.rows) > 1 or len(columns) > 5 else None,
         *(f"⚠ {escape(a['text'])}" for a in resp.anomalies),
         *(escape(w) for w in resp.warnings),
     ])
+
+
+def alert(items: list[dict[str, Any]], new: dict[str, list[dict]]) -> str:
+    """Tin báo điểm bất thường mới của các ô đã ghim."""
+    parts = []
+    for item in items:
+        if new.get(item["id"]):
+            parts.append(f"<b>{escape(item['title'])}</b>\n" + "\n".join(f"⚠ {escape(a['text'])}" for a in new[item["id"]]))
+    count = sum(len(v) for v in new.values())
+    return join([f"<b>Có {count} điểm bất thường mới</b> trong các ô bạn đã ghim.", *parts])
 
 
 def board(items: list[dict[str, Any]]) -> str:

@@ -58,15 +58,48 @@ async function readError(res: Response): Promise<string> {
   }
 }
 
+/** Sự kiện trên window: detail true khi một lượt gọi chờ quá lâu (máy chủ đang thức dậy), false khi đã có phản hồi. */
+export const SLOW_EVENT = "may-chu-cham";
+const SLOW_MS = 6000;
+const NAP_MS = 10 * 60 * 1000; // Render cho máy chủ miễn phí ngủ sau 15 phút không ai gọi
+let waiting = 0;
+let alive = 0; // lần cuối máy chủ trả lời: vừa trả lời xong thì lượt chậm là do câu hỏi khó, không phải đang ngủ
+
+function slow(on: boolean) {
+  waiting += on ? 1 : -1;
+  window.dispatchEvent(new CustomEvent(SLOW_EVENT, { detail: waiting > 0 }));
+}
+
+let woken = false;
+/** Gọi đánh thức máy chủ ngay khi mở trang, để lúc người dùng gõ xong câu hỏi thì máy chủ đã sẵn sàng. */
+export function wakeServer() {
+  if (USE_MOCK || woken) return;
+  woken = true;
+  void fetch(`${API_URL}/health`, { cache: "no-store" })
+    .then(() => (alive = Date.now()))
+    .catch(() => undefined);
+}
+
 async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const url = USE_MOCK ? `/api/mock${path}` : `${API_URL}${path}`;
   const headers = { "Content-Type": "application/json", ...(await authHeaders()), ...init.headers };
   let res: Response;
+  let late = false;
+  // Chỉ đo tới lúc máy chủ bắt đầu trả lời; câu hỏi dài vẫn báo tiến trình riêng.
+  const timer = setTimeout(() => {
+    if (Date.now() - alive < NAP_MS) return;
+    late = true;
+    slow(true);
+  }, SLOW_MS);
   try {
     res = await fetch(url, { ...init, headers });
   } catch {
     throw new Error("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+  } finally {
+    clearTimeout(timer);
+    if (late) slow(false);
   }
+  alive = Date.now();
   if (res.status === 401) throw new AuthError(await readError(res));
   if (!res.ok) throw new Error(await readError(res));
   return res;
@@ -166,7 +199,12 @@ export interface ReportSettings {
   hour: number;
   last_error: string | null;
   email: string | null;
+  /** Máy chủ đã cấu hình gửi email. */
   ready: boolean;
+  /** Tài khoản đã nối bot Telegram: báo cáo cũng gửi qua bot. */
+  telegram?: boolean;
+  /** Máy chủ có bot Telegram. */
+  bot?: boolean;
 }
 export const getReports = () => request<ReportSettings>("/reports");
 export const saveReports = (body: Pick<ReportSettings, "weekly_day" | "alerts" | "hour">) => write("PUT", "/reports", body);

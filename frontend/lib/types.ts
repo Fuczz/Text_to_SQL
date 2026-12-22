@@ -142,7 +142,18 @@ export interface AskResponse extends ResultData {
   forecast?: Forecast | null;
   approval_tables?: string[];
   comparison?: Comparison | null;
+  basis?: Basis | null;
   meta: Record<string, unknown>;
+}
+
+/** Câu SQL tính trên dữ liệu nào, nói bằng lời (backend/app/services/basis.py). */
+export interface Basis {
+  tables: string[];
+  filters: string[];
+  /** Số điều kiện không dịch được ra lời: xem trong câu SQL. */
+  other: number;
+  /** Câu hỏi tiếp để tính lại cho năm khác. */
+  periods: string[];
 }
 
 // ----- Các API khác (backend/app/api/routes.py) -----

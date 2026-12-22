@@ -46,6 +46,7 @@ class AskResponse(BaseModel):
     analysis: Optional[dict[str, Any]] = None   # có khi câu hỏi là "vì sao" (services/analysis.py)
     forecast: Optional[dict[str, Any]] = None   # có khi câu hỏi là "dự báo" (services/forecast.py)
     comparison: Optional[dict[str, Any]] = None # khác gì so với lần hỏi trước của cùng câu SQL (services/memory.py)
+    basis: Optional[dict[str, Any]] = None      # câu SQL tính trên bảng nào, lọc gì, nói bằng lời (services/basis.py)
     approval_tables: list[str] = []             # bảng nhạy cảm khiến câu này phải chờ duyệt
     meta: dict[str, Any] = {}
 

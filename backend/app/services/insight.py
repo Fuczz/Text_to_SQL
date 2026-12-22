@@ -25,30 +25,52 @@ _IDENTIFIER = re.compile(r"(^|_)(id|ma)$|^(nam|thang|quy|tuan|ngay|gio|thu|hang|
 _THIS_YEAR = re.compile(r"(^|_)nam_nay(_|$)")
 _LAST_YEAR = re.compile(r"(^|_)nam_(ngoai|truoc)(_|$)")
 
-# Tên cột do AI đặt không có dấu. Cụm dài đứng trước; chữ không có ở đây thì giữ nguyên, không đoán.
+# Tên cột do AI đặt không có dấu. Cụm dài đứng trước. Chỉ thêm dấu khi biết hết các chữ trong tên: thêm nửa vời ("giao hạng")
+# còn khó đọc hơn để nguyên. "hang" (hàng/hạng) và "gia" (giá/gia) chỉ nằm trong cụm, vì đứng riêng thì không biết là chữ nào.
 _WORDS = {tuple(k.split("_")): v for k, v in {
     "phan_tram": "phần trăm", "tang_truong": "tăng trưởng", "doanh_thu": "doanh thu", "nam_ngoai": "năm ngoái", "nam_truoc": "năm trước",
-    "nam_nay": "năm nay", "thang_truoc": "tháng trước", "thang_nay": "tháng này", "cung_ky": "cùng kỳ", "ky_truoc": "kỳ trước", "ky_nay": "kỳ này",
-    "so_luong": "số lượng", "so_don_hang": "số đơn hàng", "so_don": "số đơn", "so_san_pham": "số sản phẩm", "so_khach_hang": "số khách hàng",
-    "so_khach": "số khách", "so_cua_hang": "số cửa hàng", "so_danh_gia": "số đánh giá", "so_danh_muc": "số danh mục", "so_ngay": "số ngày",
-    "so_lan": "số lần", "so_sao": "số sao", "san_pham": "sản phẩm", "cua_hang": "cửa hàng", "danh_muc": "danh mục", "khach_hang": "khách hàng",
-    "don_hang": "đơn hàng", "tinh_thanh": "tỉnh thành", "thuong_hieu": "thương hiệu", "trang_thai": "trạng thái", "van_chuyen": "vận chuyển",
-    "thanh_toan": "thanh toán", "ty_le": "tỷ lệ", "ti_le": "tỷ lệ", "trung_binh": "trung bình", "trung_vi": "trung vị", "gia_tri": "giá trị",
-    "chenh_lech": "chênh lệch", "thay_doi": "thay đổi", "luy_ke": "lũy kế", "tien_hang": "tiền hàng", "tien_hoan": "tiền hoàn", "tong_tien": "tổng tiền",
-    "tong_chi": "tổng chi", "tong_phi": "tổng phí", "tong_giam": "tổng giảm", "ton_kho": "tồn kho", "tong_ton": "tổng tồn", "xep_hang": "xếp hạng",
-    "thang": "tháng", "ngay": "ngày", "nam": "năm", "quy": "quý", "tuan": "tuần", "gio": "giờ", "ten": "tên", "ma": "mã", "tong": "tổng", "hang": "hạng",
-    "huy": "hủy", "tre": "trễ", "ban": "bán", "gia": "giá", "tb": "trung bình", "cao_nhat": "cao nhất", "thap_nhat": "thấp nhất", "nhom": "nhóm",
+    "nam_nay": "năm nay", "nam_sau": "năm sau", "thang_truoc": "tháng trước", "thang_nay": "tháng này", "cung_ky": "cùng kỳ",
+    "ky_truoc": "kỳ trước", "ky_nay": "kỳ này", "so_luong": "số lượng", "so_don_hang": "số đơn hàng", "so_don": "số đơn",
+    "so_san_pham": "số sản phẩm", "so_khach_hang": "số khách hàng", "so_khach": "số khách", "so_cua_hang": "số cửa hàng",
+    "so_danh_gia": "số đánh giá", "so_danh_muc": "số danh mục", "so_ngay": "số ngày", "so_lan": "số lần", "so_sao": "số sao", "so_ma": "số mã",
+    "san_pham": "sản phẩm", "cua_hang": "cửa hàng", "danh_muc": "danh mục", "khach_hang": "khách hàng", "don_hang": "đơn hàng",
+    "giao_hang": "giao hàng", "tra_hang": "trả hàng", "tien_hang": "tiền hàng", "mat_hang": "mặt hàng", "xep_hang": "xếp hạng",
+    "danh_gia": "đánh giá", "giam_gia": "giảm giá", "gia_niem_yet": "giá niêm yết", "gia_goc": "giá gốc", "gia_tri": "giá trị",
+    "gia_ban": "giá bán", "don_gia": "đơn giá", "gia_tb": "giá trung bình", "gia_cao_nhat": "giá cao nhất", "gia_thap_nhat": "giá thấp nhất",
+    "tinh_thanh": "tỉnh thành", "thuong_hieu": "thương hiệu", "trang_thai": "trạng thái", "van_chuyen": "vận chuyển",
+    "thanh_toan": "thanh toán", "ty_le": "tỷ lệ", "ti_le": "tỷ lệ", "trung_binh": "trung bình", "trung_vi": "trung vị",
+    "chenh_lech": "chênh lệch", "thay_doi": "thay đổi", "luy_ke": "lũy kế", "tien_hoan": "tiền hoàn", "tong_tien": "tổng tiền",
+    "ton_kho": "tồn kho", "thuc_te": "thực tế", "du_kien": "dự kiến", "bat_dau": "bắt đầu", "ket_thuc": "kết thúc", "phan_hoi": "phản hồi",
+    "chi_tiet": "chi tiết", "toi_thieu": "tối thiểu", "toi_da": "tối đa", "cao_nhat": "cao nhất", "thap_nhat": "thấp nhất",
+    "lon_nhat": "lớn nhất", "nho_nhat": "nhỏ nhất", "gioi_tinh": "giới tính", "nhom_tuoi": "nhóm tuổi", "ngay_sinh": "ngày sinh",
+    "tre_han": "trễ hạn", "hoan_tien": "hoàn tiền", "tham_gia": "tham gia", "niem_yet": "niêm yết", "tang_them": "tăng thêm",
+    "ben_phat_hanh": "bên phát hành", "hinh_anh": "hình ảnh", "danh_muc_cap": "danh mục cấp", "cap": "cấp", "don_vi": "đơn vị",
+    "thanh_vien": "thành viên", "ho_ten": "họ tên", "ly_do": "lý do", "mo_ta": "mô tả", "dang_ky": "đăng ký", "ngay_dang": "ngày đăng",
+    "noi_dung": "nội dung", "tra_loi": "trả lời", "phuong_thuc": "phương thức", "so_dien_thoai": "số điện thoại", "da_giao": "đã giao",
+    "thanh_tien": "thành tiền", "ton": "tồn", "co": "có", "code": "code", "email": "email",
+    "ma_kh": "mã khách hàng", "kh": "khách hàng", "sp": "sản phẩm", "dt": "doanh thu", "tb": "trung bình",
+    "thang": "tháng", "ngay": "ngày", "nam": "năm", "quy": "quý", "tuan": "tuần", "gio": "giờ", "thu": "thứ", "ten": "tên", "ma": "mã",
+    "tong": "tổng", "huy": "hủy", "tre": "trễ", "ban": "bán", "chi": "chi", "phi": "phí", "nhom": "nhóm", "dat": "đặt", "gui": "gửi",
+    "giao": "giao", "kenh": "kênh", "loai": "loại", "cha": "cha", "con": "con", "moi": "mới", "cu": "cũ", "theo": "theo", "va": "và",
+    "cua": "của", "truoc": "trước", "sau": "sau", "dau": "đầu", "cuoi": "cuối", "lan": "lần", "luot": "lượt", "muc": "mức",
+    "sao": "sao", "don": "đơn", "tien": "tiền", "hoan": "hoàn", "mua": "mua", "tra": "trả", "tang": "tăng", "giam": "giảm",
+    "nguoi": "người", "khach": "khách", "dong": "dòng", "so": "số", "it": "ít", "nhieu": "nhiều", "nhat": "nhất", "cao": "cao", "thap": "thấp",
 }.items()}
 
 
 def name(column: str) -> str:
-    """Tên cột viết cho người đọc: doanh_thu_nam_ngoai thành doanh thu năm ngoái."""
-    parts, out, i = column.split("_"), [], 0
-    while i < len(parts):
-        size = next((n for n in (3, 2, 1) if tuple(parts[i:i + n]) in _WORDS), 0)
-        out.append(_WORDS[tuple(parts[i:i + size])] if size else parts[i])
+    """Tên cột viết cho người đọc: doanh_thu_nam_ngoai thành doanh thu năm ngoái; cua_hang_id thành mã cửa hàng."""
+    words = [w for w in column.lower().split("_") if w]
+    if words and words[-1] == "id":
+        words = words[:-1] if words[0] == "ma" else ["ma", *words[:-1]]
+    out, i = [], 0
+    while i < len(words):
+        size = next((n for n in (3, 2, 1) if tuple(words[i:i + n]) in _WORDS), 0)
+        if not size and not words[i].isdigit():
+            return column.replace("_", " ")
+        out.append(_WORDS[tuple(words[i:i + size])] if size else words[i])
         i += size or 1
-    return " ".join(p for p in out if p)
+    return " ".join(out)
 
 
 def _month_number(value: Any, column: str) -> Optional[int]:

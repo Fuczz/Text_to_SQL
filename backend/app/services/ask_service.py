@@ -6,20 +6,23 @@ generate_sql → kiểm duyệt → chạy trên schema demo → nếu lỗi th�
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import re
 import time
 import unicodedata
-from typing import Any, Callable, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Iterator, Optional
 
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 
 from ai import analyze, forecast as predictions, pipeline, semantic
 from ai.types import AIResult, Turn, UserContext
 from backend.app.config import settings
 from backend.app.db import QueryError, TooExpensive, app_engine, quick
 from backend.app.schemas import AskResponse
-from backend.app.services import analysis, cache, forecast, insight, memory, runner
+from backend.app.services import analysis, basis, cache, forecast, insight, memory, runner
 
 log = logging.getLogger("backend.ask")
 
@@ -39,17 +42,38 @@ def _infer_chart(columns: list[dict], rows: list[list[Any]]) -> Optional[dict[st
     return {"type": "line" if over_time else "bar", "x": x, "y": y}
 
 
+class Clock:
+    """Cộng dồn thời gian theo từng bước: with clock("ai"): ..."""
+
+    def __init__(self) -> None:
+        self.spent: dict[str, int] = {}
+
+    @contextmanager
+    def __call__(self, step: str) -> Iterator[None]:
+        started = time.perf_counter()
+        try:
+            yield
+        finally:
+            self.spent[step] = self.spent.get(step, 0) + int((time.perf_counter() - started) * 1000)
+
+
+_has_steps = True       # CSDL chưa chạy migration 009 thì bỏ cột steps, vẫn ghi nhật ký như cũ
+
+
 def write_log(user: UserContext, question: str, resp: AskResponse, attempts: int,
          latency_ms: int, blocked_reason: Optional[str], conversation_id: Optional[str]) -> Optional[str]:
     """Ghi nhật ký kèm câu trả lời, và điền resp.comparison nếu người này từng chạy đúng câu SQL đó."""
+    global _has_steps
     try:
+        steps = json.dumps(resp.meta["steps"]) if _has_steps and resp.meta.get("steps") else None
         with quick(app_engine) as conn:
             query_id, previous = conn.execute(
                 text(
                     "INSERT INTO app.query_logs"
                     " (user_id, conversation_id, question, sql, status, blocked_reason, attempts, latency_ms, model, tokens,"
-                    "  prompt_tokens, completion_tokens, cost_usd, from_cache, answer)"
-                    " VALUES (:uid, :cid, :q, :sql, :status, :reason, :attempts, :latency, :model, :tokens, :pt, :ct, :cost, :cached, CAST(:answer AS jsonb))"
+                    "  prompt_tokens, completion_tokens, cost_usd, from_cache, answer" + (", steps)" if steps else ")") +
+                    " VALUES (:uid, :cid, :q, :sql, :status, :reason, :attempts, :latency, :model, :tokens, :pt, :ct, :cost, :cached, CAST(:answer AS jsonb)"
+                    + (", CAST(:steps AS jsonb))" if steps else ")") +
                     " RETURNING id, (SELECT json_agg(p) FROM (SELECT created_at, answer FROM app.query_logs"      # cùng một lượt đi về
                     "   WHERE user_id = :uid AND sql = :sql AND NOT hidden AND answer->'rows' IS NOT NULL"
                     "   ORDER BY created_at DESC LIMIT 10) p)"
@@ -60,11 +84,18 @@ def write_log(user: UserContext, question: str, resp: AskResponse, attempts: int
                     "model": resp.meta.get("model"), "tokens": resp.meta.get("tokens"),
                     "pt": resp.meta.get("prompt_tokens"), "ct": resp.meta.get("completion_tokens"),
                     "cost": resp.meta.get("cost_usd"), "cached": bool(resp.meta.get("answer_from_cache")),
-                    "answer": memory.pack(resp, user),
+                    "answer": memory.pack(resp, user), "steps": steps,
                 },
             ).one()
         resp.comparison = memory.with_previous(resp, user, previous or [])
         return str(query_id)
+    except ProgrammingError as exc:
+        if steps and "steps" in str(exc):
+            log.warning("Chưa chạy migration 009: nhật ký chưa ghi thời gian từng bước")
+            _has_steps = False
+            return write_log(user, question, resp, attempts, latency_ms, blocked_reason, conversation_id)
+        log.exception("Không ghi được query_logs")
+        return None
     except Exception:  # noqa: BLE001 — lỗi ghi log không được làm hỏng câu trả lời
         log.exception("Không ghi được query_logs")
         return None
@@ -75,14 +106,35 @@ def _plain(question: str) -> str:
     return " ".join(unicodedata.normalize("NFC", question).lower().split()).rstrip(" ?!.")
 
 
+# Cách nói khác nhau của cùng một ý, để câu hỏi nói khác chữ vẫn dùng lại được câu SQL đã có mà không gọi AI.
+# Chỉ gộp những cách nói chắc chắn cùng nghĩa; không đụng tới số, ký hiệu so sánh hay từ chỉ thời gian khác nhau.
+_SAME = [(re.compile(rf"(?<!\w)(?:{a})(?!\w)"), b) for a, b in (
+    (r"bán được bao nhiêu tiền|thu được bao nhiêu tiền|doanh số bán hàng|doanh số|tiền bán hàng|tổng tiền bán", "doanh thu"),
+    (r"bao nhiêu đơn hàng|bao nhiêu đơn|số lượng đơn hàng|số lượng đơn|tổng số đơn hàng|tổng số đơn|số đơn hàng", "số đơn"),
+    (r"tháng hiện tại", "tháng này"), (r"năm hiện tại", "năm nay"), (r"ngày hôm nay", "hôm nay"),
+    (r"gian hàng|shop", "cửa hàng"),
+    (r"cho (?:tôi|mình|em|anh|chị) (?:biết|xem|hỏi)|(?:giúp|giùm) (?:tôi|mình|em)|xin (?:cho biết|hỏi)|vui lòng|làm ơn|hãy", ""),
+    (r"là bao nhiêu|là mấy|được bao nhiêu", ""),
+)]
+
+
+def _meaning(question: str) -> str:
+    """Câu hỏi đã bỏ cách nói khác nhau: "Cho tôi biết doanh số tháng hiện tại là bao nhiêu?" thành "doanh thu tháng này"."""
+    words = _plain(question)
+    for pattern, same in _SAME:
+        words = pattern.sub(same, words)
+    words = re.sub(r"(?:\s(?:vậy|thế|nhé|nha|ạ|ơi))+[\s?!.]*$", "", words)      # chỉ bỏ ở cuối câu: "thế giới" vẫn giữ
+    return " ".join(words.replace(",", " ").split()).rstrip(" ?!.")
+
+
 def _question_key(question: str, user: UserContext) -> tuple:
     # Có ngày hôm nay: "năm nay", "hôm qua" trong câu SQL đã nhớ chỉ đúng trong ngày.
-    return (_plain(question), user.role, user.cua_hang_id, user.ma_kh, semantic.version(), semantic.today())
+    return (_meaning(question), user.role, user.cua_hang_id, user.ma_kh, semantic.version(), semantic.today())
 
 
 def forget_answer(question: str) -> None:
     """Người dùng báo sai: lần sau hỏi lại thì để AI làm lại từ đầu."""
-    words = _plain(question)
+    words = _meaning(question)
     cache.answers.forget(lambda key: key[0] == words)
 
 
@@ -118,6 +170,7 @@ def read(outcome: runner.Outcome, chart: Optional[dict], question: str = "") -> 
         "columns": outcome.columns, "rows": outcome.rows, "chart": chart, "warnings": warnings,
         "insight": insight.describe(outcome.columns, outcome.rows, chart, outcome.truncated, question),
         "anomalies": insight.find_anomalies(outcome.columns, outcome.rows, chart, question),
+        "basis": basis.describe(outcome.sql),
     }
 
 
@@ -202,10 +255,11 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
     usage = Usage()
     blocked_reason: Optional[str] = None
     key = _question_key(question, user)
+    clock = Clock()
 
     def finish(**fields: Any) -> AskResponse:
         meta = {**result.meta, **usage.meta(), "attempts": attempts, "answer_from_cache": kept is not None,
-                "latency_ms": int((time.perf_counter() - started) * 1000)}
+                "latency_ms": int((time.perf_counter() - started) * 1000), "steps": clock.spent}
         resp = AskResponse(meta=meta, **fields)
         resp.query_id = write_log(user, question, resp, attempts, meta["latency_ms"], blocked_reason, conversation_id)
         return resp
@@ -216,7 +270,8 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
     if kept is not None:
         result = kept
     else:
-        result = pipeline.generate_sql(question, user, history or [])
+        with clock("ai"):
+            result = pipeline.generate_sql(question, user, history or [])
         usage.add(result.meta)
 
     if result.status == "needs_clarification":
@@ -231,7 +286,8 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
         on_step("kiem_duyet")
         try:
             on_step("chay")
-            outcome = runner.run(sql, user, use_grant=use_grant)
+            with clock("chay"):
+                outcome = runner.run(sql, user, use_grant=use_grant)
             break
         except runner.NeedsApproval as exc:
             blocked_reason = exc.reason
@@ -252,7 +308,8 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
             return finish(status="error", sql=sql,
                           explanation=f"Không chạy được truy vấn sau {attempts} lần thử: {error_message}")
         on_step("sua_loi")
-        result = pipeline.repair_sql(question, sql, error_message, user)
+        with clock("ai"):
+            result = pipeline.repair_sql(question, sql, error_message, user)
         usage.add(result.meta)
         attempts += 1
         if result.status != "ok" or not result.sql:
@@ -264,9 +321,11 @@ def ask(question: str, user: UserContext, history: Optional[list[Turn]] = None,
     if kept is None and not history:
         cache.answers.put(key, AIResult(status="ok", sql=sql, explanation=result.explanation, chart_hint=result.chart_hint,
                                         suggestions=suggestions, meta={"model": result.meta.get("model")}))
-    why = analysis.ask_why(outcome.sql, outcome.columns, outcome.rows, user)
+    with clock("doc"):
+        why = analysis.ask_why(outcome.sql, outcome.columns, outcome.rows, user)
+        fields = read(outcome, result.chart_hint, question)
     return finish(status="ok", sql=outcome.sql, explanation=result.explanation, suggestions=[why, *suggestions[:2]] if why else suggestions,
-                  **read(outcome, result.chart_hint, question))
+                  **fields)
 
 
 def run_sql(sql: str, question: str, user: UserContext, explanation: str = "Kết quả của câu SQL bạn đã sửa.",

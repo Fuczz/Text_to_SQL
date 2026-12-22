@@ -8,7 +8,7 @@ Tên miền: mỗi tài khoản Cloudflare có một tên miền `<tên>.workers
 
 ## 1. Chuẩn bị CSDL
 
-Supabase → SQL Editor, chạy lần lượt các file còn thiếu trong `supabase/migrations/` (tới `008_nho_cuoc_tro_chuyen.sql`; Người 2 xem lại trước). Chạy lại nhiều lần không sao. Đưa backend mới lên **sau** khi chạy xong.
+Supabase → SQL Editor, chạy lần lượt các file còn thiếu trong `supabase/migrations/` (tới `009_thoi_gian_tung_buoc.sql`; Người 2 xem lại trước). Chạy lại nhiều lần không sao. Đưa backend mới lên **sau** khi chạy xong.
 
 ## 2. Bot Telegram (bỏ qua được)
 
@@ -56,5 +56,5 @@ Sau đó:
 - Web trên mạng dùng chung CSDL Supabase với bản ở máy: đặt hàng, sửa giá ở bản nào cũng là dữ liệu thật của cả hai.
 - Ai có địa chỉ web cũng tự đăng ký được tài khoản khách hàng và hỏi trợ lý, tốn lượt gọi AI chung của nhóm. Chỉnh hạn mức mỗi ngày trong trang quản trị.
 - Tài khoản mẫu có mật khẩu dễ đoán thì phải đổi trước khi đưa lên, nhất là tài khoản admin.
-- Gói miễn phí của Render ngủ khi không ai dùng. Trước giờ bảo vệ, mở web trước vài phút. Lúc ngủ, tin nhắn Telegram đầu tiên được trả lời chậm và báo cáo qua email không gửi đúng giờ.
+- Gói miễn phí của Render ngủ sau 15 phút không ai dùng. Hôm bảo vệ, tạo một lịch miễn phí ở [cron-job.org](https://cron-job.org) gọi `https://<tên>.onrender.com/health` mỗi 10 phút trong khung giờ bảo vệ, xong thì tắt. Một máy chủ chạy suốt tháng vẫn nằm trong 750 giờ miễn phí của Render, nhưng chỉ nên bật khi cần. Workflow `keepalive.yml` chỉ chạy 3 ngày một lần để giữ Supabase, không đủ giữ Render thức. Lúc ngủ, tin nhắn Telegram đầu tiên được trả lời chậm và báo cáo qua email không gửi đúng giờ.
 - Bộ nhớ đệm nằm trong tiến trình backend. Chạy từ hai máy trở lên thì sau khi sửa Semantic Layer hay nhận câu mẫu, máy kia phải khởi động lại mới thấy.

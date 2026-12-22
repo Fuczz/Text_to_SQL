@@ -1,4 +1,5 @@
-"""Báo cáo qua email cho các ô đã ghim: hằng tuần, và cảnh báo khi có điểm bất thường mới.
+"""Báo cáo cho các ô đã ghim: hằng tuần, và cảnh báo khi có điểm bất thường mới. Gửi qua email và qua bot Telegram
+(nếu tài khoản đã nối), kênh nào có thì gửi kênh đó.
 
 - Chỉ gửi tới email của chính tài khoản, không cho nhập địa chỉ khác, để không ai chuyển dữ liệu ra ngoài bằng đường này.
 - Mỗi lần gửi chạy lại câu truy vấn theo quyền HIỆN TẠI. Câu nhạy cảm đã được duyệt cũng không đưa vào email, vì email
@@ -17,6 +18,7 @@ from html import escape
 from typing import Any, Optional
 
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 
 from ai.types import UserContext
 from backend.app.auth import load_user
@@ -38,6 +40,18 @@ class MailError(Exception):
 
 def configured() -> bool:
     return bool(settings.smtp_host and settings.smtp_from)
+
+
+def telegram_chat(user_id: str) -> Optional[int]:
+    """Cuộc trò chuyện Telegram đã nối với tài khoản, nếu máy chủ có bot. CSDL chưa chạy migration 007 thì coi như chưa nối."""
+    if not settings.telegram_bot_token:
+        return None
+    try:
+        with quick(app_engine) as conn:
+            return conn.execute(text("SELECT chat_id FROM app.telegram_links WHERE user_id = :u AND chat_id IS NOT NULL"),
+                                {"u": user_id}).scalar_one_or_none()
+    except ProgrammingError:
+        return None
 
 
 # ---------------------------------------------------------------- nội dung
@@ -161,19 +175,33 @@ def _key(pin_id: str, anomaly: dict) -> str:
 
 def _deliver(user_id: str, weekly: bool, alerts: bool, seen: list[str], today: dt.date) -> list[str]:
     """Gửi phần đến hạn cho một người, trả về danh sách điểm bất thường đang có để lần sau không báo lại."""
-    user, to = load_user(user_id), address_of(user_id)
+    from backend.app.api import telegram       # telegram.py cũng dùng module này: nạp lúc cần để không vòng lặp
+
+    user = load_user(user_id)
     if user is None:
         return seen         # tài khoản bị khóa
-    if to is None:
-        raise MailError("Tài khoản chưa có email đã xác nhận")
+    to, chat = address_of(user_id) if configured() else None, telegram_chat(user_id)
+    if to is None and chat is None:
+        raise MailError("Tài khoản chưa có email đã xác nhận" if configured() else "Chưa nối Telegram và máy chủ chưa cấu hình email")
     items = collect(user)
     current = {i["id"]: i["data"]["anomalies"] for i in items if i["data"]}
+
+    def deliver(alert: Optional[dict[str, list[dict]]]) -> None:
+        if to:
+            send(to, *compose(items, alert, today))
+        if chat:
+            try:
+                telegram.report(chat, items, alert)
+            except telegram.TelegramError as exc:
+                if not to:
+                    raise MailError("Không gửi được qua Telegram. Có thể bạn đã chặn bot.") from exc
+                log.warning("Báo cáo qua Telegram lỗi: %s", exc)
     if weekly and items:
-        send(to, *compose(items, today=today))
+        deliver(None)
     if alerts:
         new = {pin: [a for a in found if _key(pin, a) not in seen] for pin, found in current.items()}
         if any(new.values()) and not weekly:        # báo cáo tuần vừa gửi đã có sẵn các điểm này
-            send(to, *compose(items, new, today))
+            deliver(new)
         return [_key(pin, a) for pin, found in current.items() for a in found]
     return seen
 
@@ -221,9 +249,9 @@ def run_due(now: Optional[dt.datetime] = None) -> int:
 
 
 def start(stop: threading.Event) -> None:
-    """Chạy nền trong backend. Không cấu hình email thì không làm gì."""
-    if not configured():
-        log.info("Chưa đặt SMTP_HOST và SMTP_FROM, không gửi báo cáo qua email")
+    """Chạy nền trong backend. Không có email lẫn bot Telegram thì không làm gì."""
+    if not configured() and not settings.telegram_bot_token:
+        log.info("Chưa cấu hình email hay bot Telegram, không gửi báo cáo")
         return
 
     def loop() -> None:

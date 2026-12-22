@@ -48,6 +48,8 @@ def _cost(model: str, prompt_tokens: int, completion_tokens: int) -> Optional[fl
 
 
 REST_SECONDS = 120
+REST_NO_MONEY = 3600                # hết tiền, hết hạn mức ngày: thử lại sau vài phút cũng vô ích
+_NO_MONEY = ("no credits", "insufficient_quota", "exceeded your current quota", "credit balance", "payment required")
 _resting: dict[str, float] = {}     # model vừa lỗi → nghỉ đến lúc nào; trong lúc đó câu hỏi đi thẳng model dự phòng
 
 
@@ -115,9 +117,16 @@ def chat(
         raise LLMError("Chưa cấu hình LLM_PRIMARY_MODEL trong .env")
 
     timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
+    # Tổng thời gian cho mọi model: model đầu chậm thì model sau chỉ còn phần còn lại, người hỏi không phải chờ 30 giây
+    # nhân với số model rồi mới thấy lỗi.
+    deadline = time.monotonic() + float(os.getenv("LLM_TOTAL_SECONDS", "45"))
     errors: list[str] = []
 
     for index, current in enumerate(models):
+        left = deadline - time.monotonic()
+        if index and left < 3:
+            errors.append(f"{current}: bỏ qua vì đã hết thời gian chờ")
+            break
         kwargs = dict(
             model=current,
             messages=[
@@ -125,7 +134,7 @@ def chat(
                 {"role": "user", "content": user},
             ],
             temperature=temperature,   # 0 để kết quả ổn định khi chạy đánh giá
-            timeout=timeout,
+            timeout=min(timeout, max(left, 3)),
             num_retries=0,             # tự thử lại ở _complete
             drop_params=True,          # bỏ tham số mà model không hỗ trợ thay vì báo lỗi
         )
@@ -138,7 +147,8 @@ def chat(
         except Exception as exc:  # noqa: BLE001 — model nào lỗi cũng chuyển sang model sau
             log.warning("LLM %s lỗi: %s", current, exc)
             errors.append(f"{current}: {exc}")
-            _resting[current] = time.monotonic() + REST_SECONDS
+            broke = any(words in str(exc).lower() for words in _NO_MONEY)
+            _resting[current] = time.monotonic() + (REST_NO_MONEY if broke else REST_SECONDS)
             continue
 
         usage = getattr(resp, "usage", None)
