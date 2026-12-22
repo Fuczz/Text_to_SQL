@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Column } from "@/lib/types";
 
 function format(value: unknown): string {
@@ -8,15 +9,18 @@ function format(value: unknown): string {
 }
 
 export default function ResultTable({ columns, rows }: { columns: Column[]; rows: unknown[][] }) {
-  if (rows.length === 0) return <p className="text-sm text-slate-500">Không có dòng nào.</p>;
+  if (rows.length === 0) return <p className="text-sm text-muted">Không có dòng nào.</p>;
 
   return (
-    <div className="max-h-96 overflow-auto rounded-md border border-slate-200">
+    <div className="max-h-96 overflow-auto rounded-2xl border border-line">
       <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-slate-100">
+        <thead className="sticky top-0 bg-solid">
           <tr>
             {columns.map((c) => (
-              <th key={c.name} className={`px-3 py-2 font-medium ${c.type === "numeric" ? "text-right" : "text-left"}`}>
+              <th
+                key={c.name}
+                className={`whitespace-nowrap px-4 py-2.5 font-semibold ${c.type === "numeric" ? "text-right" : "text-left"}`}
+              >
                 {c.name}
               </th>
             ))}
@@ -24,9 +28,16 @@ export default function ResultTable({ columns, rows }: { columns: Column[]; rows
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className="border-t border-slate-100">
+            <tr
+              key={i}
+              style={{ "--i": Math.min(i, 14) } as CSSProperties}
+              className="row border-t border-line transition-colors hover:bg-accent/15"
+            >
               {row.map((value, j) => (
-                <td key={j} className={`px-3 py-1.5 ${columns[j]?.type === "numeric" ? "text-right tabular-nums" : ""}`}>
+                <td
+                  key={j}
+                  className={`px-4 py-2.5 ${columns[j]?.type === "numeric" ? "text-right tabular-nums" : ""}`}
+                >
                   {format(value)}
                 </td>
               ))}

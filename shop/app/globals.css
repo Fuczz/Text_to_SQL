@@ -1,0 +1,186 @@
+@import "tailwindcss";
+
+/* Chợ Mây: sàn thương mại điện tử lưới dày, đỏ mận cho thương hiệu và giá, vàng cho giảm giá, xanh cho freeship.
+   Cố ý không dùng chung token nào với web trợ lý (frontend/app/globals.css). */
+:root {
+  color-scheme: light;
+  --paper: #f5f5f5;
+  --card: #ffffff;
+  --ink: #22201f;
+  --muted: #67615f;
+  --line: #e8e6e5;
+  --brand: #d3123b;
+  --brand-deep: #a50c2c;
+  --brand-soft: #fdedf0;
+  --price: #d3123b;
+  --price-soft: #fdedf0;
+  --sun: #ffd02e;
+  --star: #f2a100;
+  --fresh: #08785a;
+  --fresh-soft: #e3f4ee;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-soft: var(--brand-soft);
+  --color-price: var(--price);
+  --color-price-soft: var(--price-soft);
+  --color-sun: var(--sun);
+  --color-star: var(--star);
+  --color-fresh: var(--fresh);
+  --color-fresh-soft: var(--fresh-soft);
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-logo: var(--font-baloo), var(--font-body), sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+@utility wrap {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: 0.75rem;
+  @media (min-width: 40rem) {
+    padding-inline: 1rem;
+  }
+}
+
+@utility card {
+  background: var(--card);
+  border-radius: 0.5rem;
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.625rem;
+  padding-inline: 1.25rem;
+  border-radius: 0.375rem;
+  border: 1px solid #d5d1cf;
+  background: var(--card);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s;
+  &:hover:not(:disabled) {
+    border-color: var(--brand);
+    color: var(--brand);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@utility btn-brand {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
+  &:hover:not(:disabled) {
+    background: var(--brand-deep);
+    color: #fff;
+  }
+}
+
+@utility btn-soft {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+}
+
+/* Vé giảm giá có hai khuyết tròn ở đường xé. */
+@utility ticket {
+  --cut: 5.25rem;
+  mask: radial-gradient(circle 0.4rem at var(--cut) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 0.4rem at var(--cut) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+}
+
+@utility field {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #cfcbc9;
+  border-radius: 0.375rem;
+  background: var(--card);
+  font-size: 1rem;
+  font-weight: 400;
+  &:focus {
+    border-color: var(--brand);
+    outline: 2px solid var(--brand-soft);
+  }
+}
+
+@utility skeleton {
+  background: #eae8e7;
+  border-radius: 0.375rem;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+}
+
+@utility toast {
+  animation: toast 0.2s ease-out;
+}
+
+@utility photo-tile {
+  overflow: hidden;
+  background: #fff;
+  & img {
+    transition: scale 0.35s ease-out;
+  }
+  .group:hover & img {
+    scale: 1.04;
+  }
+}
+
+@keyframes toast {
+  from {
+    opacity: 0;
+    translate: 0 0.5rem;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

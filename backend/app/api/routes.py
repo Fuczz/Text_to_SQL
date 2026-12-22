@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 
 from ai.semantic import load_semantic_layer
-from ai.types import UserContext
+from ai.types import Turn, UserContext
+from backend.app.api.market import SETTINGS_QUERY, merge_settings
 from backend.app.auth import get_current_user, require_admin
-from backend.app.config import settings
-from backend.app.db import app_engine
+from backend.app.db import app_engine, many, quick
 from backend.app.schemas import AskRequest, AskResponse, FeedbackRequest
 from backend.app.services import ask_service
 
@@ -19,7 +19,7 @@ router = APIRouter()
 def health(db: bool = False) -> dict:
     """`/health?db=true` chạm vào CSDL — workflow keepalive dùng để Supabase không bị tạm dừng."""
     if db:
-        with app_engine.connect() as conn:
+        with quick(app_engine) as conn:
             conn.execute(text("SELECT 1"))
     return {"status": "ok"}
 
@@ -29,39 +29,62 @@ def me(user: UserContext = Depends(get_current_user)) -> dict:
     return {
         "user_id": user.user_id,
         "role": user.role,
-        "khoa_id": user.khoa_id,
-        "ma_sv": user.ma_sv,
+        "cua_hang_id": user.cua_hang_id,
+        "ma_kh": user.ma_kh,
         "allowed_tables": user.allowed_tables,
     }
 
 
 def _check_daily_limit(user: UserContext) -> None:
-    with app_engine.connect() as conn:
-        used = conn.execute(
-            text(
-                "SELECT count(*) FROM app.query_logs"
-                " WHERE user_id = :uid AND created_at >= date_trunc('day', now())"
-            ),
-            {"uid": user.user_id},
-        ).scalar_one()
-    if used >= settings.daily_question_limit:
+    with quick(app_engine) as conn:
+        today, saved = many(
+            conn,
+            ("SELECT count(*) AS so_cau FROM app.query_logs WHERE user_id = :uid AND created_at >= date_trunc('day', now())",
+             {"uid": user.user_id}),
+            SETTINGS_QUERY,
+        )
+    used, limit = today[0]["so_cau"], merge_settings(saved)["cau_hoi_moi_ngay"]
+    if used >= limit:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Bạn đã dùng hết {settings.daily_question_limit} câu hỏi hôm nay.",
+            detail=f"Bạn đã dùng hết {limit} câu hỏi hôm nay.",
         )
+
+
+def _open_conversation(cid: str, user: UserContext) -> list[Turn]:
+    """Tạo cuộc trò chuyện nếu chưa có, trả về 3 lượt gần nhất (cũ trước). Không đọc được của người khác."""
+    with app_engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO app.conversations (id, user_id) VALUES (:cid, :uid) ON CONFLICT (id) DO NOTHING"),
+            {"cid": cid, "uid": user.user_id},
+        )
+        owner = conn.execute(text("SELECT user_id FROM app.conversations WHERE id = :cid"), {"cid": cid}).scalar_one()
+        if str(owner) != user.user_id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Không tìm thấy cuộc trò chuyện")
+        rows = conn.execute(
+            text(
+                "SELECT question, sql FROM app.query_logs"
+                " WHERE conversation_id = :cid AND status IN ('ok', 'needs_clarification')"
+                " ORDER BY created_at DESC LIMIT 3"
+            ),
+            {"cid": cid},
+        ).all()
+    return [Turn(question=q, sql=sql) for q, sql in reversed(rows)]
 
 
 @router.post("/ask", response_model=AskResponse)
 def ask(req: AskRequest, user: UserContext = Depends(get_current_user)) -> AskResponse:
     if user.role != "admin":
         _check_daily_limit(user)
-    # TODO (Người 2): nạp các lượt hỏi trước của req.conversation_id để AI hiểu câu hỏi nối tiếp.
-    return ask_service.ask(req.question, user, history=[])
+    if req.conversation_id is None:
+        return ask_service.ask(req.question, user, history=[])
+    cid = str(req.conversation_id)
+    return ask_service.ask(req.question, user, history=_open_conversation(cid, user), conversation_id=cid)
 
 
 @router.get("/history")
 def history(user: UserContext = Depends(get_current_user)) -> list[dict]:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         rows = conn.execute(
             text(
                 "SELECT id, question, sql, status, created_at FROM app.query_logs"
@@ -101,7 +124,7 @@ def put_semantic_layer(_: UserContext = Depends(require_admin)) -> dict:
 
 @router.get("/admin/logs")
 def admin_logs(_: UserContext = Depends(require_admin)) -> list[dict]:
-    with app_engine.connect() as conn:
+    with quick(app_engine) as conn:
         rows = conn.execute(
             text(
                 "SELECT id, user_id, question, sql, status, blocked_reason, attempts,"

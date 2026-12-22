@@ -25,3 +25,56 @@ export interface AskResponse {
   warnings: string[];
   meta: Record<string, unknown>;
 }
+
+// ----- Các API khác (backend/app/api/routes.py) -----
+
+export type Role = "admin" | "quan_ly" | "nguoi_ban" | "khach_hang";
+
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: "Quản trị",
+  quan_ly: "Quản lý",
+  nguoi_ban: "Người bán",
+  khach_hang: "Khách hàng",
+};
+
+/** GET /me */
+export interface Me {
+  user_id: string;
+  role: Role;
+  cua_hang_id: number | null;
+  ma_kh: string | null;
+  allowed_tables: string[] | null; // null = mọi bảng
+}
+
+/** GET /history — 50 câu gần nhất của chính người dùng */
+export interface HistoryItem {
+  id: string;
+  question: string;
+  sql: string | null;
+  status: AskStatus;
+  created_at: string;
+}
+
+/** GET /admin/logs — 200 truy vấn gần nhất của mọi người */
+export interface LogItem extends HistoryItem {
+  user_id: string | null;
+  blocked_reason: string | null;
+  attempts: number;
+  latency_ms: number | null;
+  model: string | null;
+  tokens: number | null;
+}
+
+/** GET /semantic-layer — nội dung data/semantic_layer.yaml */
+export interface SemanticColumn {
+  type?: string;
+  description?: string;
+  fk?: string;
+  pii?: boolean;
+}
+export interface SemanticLayer {
+  tables?: Record<string, { description?: string; columns?: Record<string, SemanticColumn> }>;
+  metrics?: Record<string, { description?: string; sql?: string }>;
+  synonyms?: Record<string, string>;
+  roles?: Record<string, { tables: string[] | "*" }>;
+}

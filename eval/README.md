@@ -14,7 +14,9 @@ Mỗi dòng của bộ câu hỏi:
 {"id": "q001", "question": "...", "gold_sql": "SELECT ...", "difficulty": "easy|medium|hard", "role": "admin", "tags": ["join"]}
 ```
 
-Có thể thêm `khoa_id` / `ma_sv` để chạy dưới vai trò `can_bo_khoa` / `sinh_vien`.
+Có thể thêm `cua_hang_id` / `ma_kh` để chạy dưới vai trò `nguoi_ban` / `khach_hang`.
+
+Bộ hiện tại có 10 câu khởi đầu cho dữ liệu chợ TMĐT. Bộ 150 câu cũ (dữ liệu đào tạo) không còn dùng được và cần làm lại.
 
 Chạy:
 

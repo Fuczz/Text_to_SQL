@@ -68,9 +68,9 @@ llm_gateway.chat = _recording_chat
 def _run(conn, sql: str, user: UserContext):
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT set_config('app.role', %s, true), set_config('app.khoa_id', %s, true),"
-            " set_config('app.ma_sv', %s, true)",
-            (user.role, "" if user.khoa_id is None else str(user.khoa_id), user.ma_sv or ""),
+            "SELECT set_config('app.role', %s, true), set_config('app.cua_hang_id', %s, true),"
+            " set_config('app.ma_kh', %s, true)",
+            (user.role, "" if user.cua_hang_id is None else str(user.cua_hang_id), user.ma_kh or ""),
         )
         cur.execute(sql)
         return cur.fetchall()
@@ -80,7 +80,7 @@ def _user_for(item: dict) -> UserContext:
     role = item.get("role", "admin")
     return UserContext(
         user_id="eval", role=role, allowed_tables=allowed_tables_for_role(role),
-        khoa_id=item.get("khoa_id"), ma_sv=item.get("ma_sv"),
+        cua_hang_id=item.get("cua_hang_id"), ma_kh=item.get("ma_kh"),
     )
 
 
