@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ASSISTANT_URL } from "@/lib/shop";
+import { ASSISTANT_URL, SELLER_URL } from "@/lib/shop";
 
 const COLS: [string, [string, string][]][] = [
   ["Mua sắm", [["/tim-kiem", "Tất cả sản phẩm"], ["/tim-kiem?sale=1&sort=giam_gia", "Đang giảm giá"], ["/tim-kiem?mall=1", "Chợ Mây Mall"], ["/don-hang", "Đơn mua"]]],
-  ["Bán hàng", [["/mo-cua-hang", "Mở cửa hàng"], ["/kenh-nguoi-ban", "Kênh người bán"]]],
+  ["Bán hàng", [["/mo-cua-hang", "Mở cửa hàng"], [SELLER_URL, "Kênh người bán"]]],
   ["Dữ liệu", [[ASSISTANT_URL, "Trợ lý hỏi dữ liệu bằng tiếng Việt"]]],
 ];
 

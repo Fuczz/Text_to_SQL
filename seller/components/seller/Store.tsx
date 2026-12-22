@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Field, Notice, ProvinceSelect } from "@/components/Form";
 import Photo from "@/components/Photo";
-import { Failed } from "@/components/ProductCard";
+import { Failed } from "@/components/Basics";
 import { toast } from "@/components/Toast";
 import { refreshAccount } from "@/lib/account";
 import { getStoreSettings, saveStoreSettings, type StoreSettings } from "@/lib/shop";

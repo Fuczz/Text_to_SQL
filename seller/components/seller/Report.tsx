@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { RankBars, RevenueBars } from "@/components/Charts";
-import { Failed } from "@/components/ProductCard";
+import { Failed } from "@/components/Basics";
 import { day, isoDay, NUM } from "@/components/seller/common";
 import { Table } from "@/components/seller/Parts";
 import { downloadCsv } from "@/lib/csv";

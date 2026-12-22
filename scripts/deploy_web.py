@@ -1,4 +1,4 @@
-"""Đưa ba web lên Cloudflare Workers dưới dạng web tĩnh. Chạy lại để cập nhật.
+"""Đưa bốn web lên Cloudflare Workers dưới dạng web tĩnh. Chạy lại để cập nhật.
 
     npx wrangler login                                       # một lần, đăng nhập trên trình duyệt
     python scripts/deploy_web.py env --ten nhom28            # tạo .env.render để dán vào Render
@@ -20,7 +20,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parent.parent
-WEBS = {"frontend": "tro-ly", "shop": "cho-may", "admin": "quan-tri"}
+WEBS = {"frontend": "tro-ly", "shop": "cho-may", "admin": "quan-tri", "seller": "ban-hang"}
 
 # Không cho web khác nhúng trang vào khung để lừa bấm nút (nhất là web quản trị).
 HEADERS = """/*
@@ -70,7 +70,8 @@ def build(name: str, api: str, folders: list[str]) -> None:
         sys.exit("frontend/.env.local thiếu địa chỉ Supabase hoặc khóa anon")
     values |= {
         "NEXT_PUBLIC_API_URL": api.rstrip("/"), "NEXT_PUBLIC_USE_MOCK": "false", "NEXT_PUBLIC_ASSISTANT_URL": urls["frontend"],
-        "NEXT_PUBLIC_SHOP_URL": urls["shop"], "NEXT_PUBLIC_ADMIN_URL": urls["admin"], "NEXT_STATIC": "1"}
+        "NEXT_PUBLIC_SHOP_URL": urls["shop"], "NEXT_PUBLIC_ADMIN_URL": urls["admin"], "NEXT_PUBLIC_SELLER_URL": urls["seller"],
+        "NEXT_STATIC": "1"}
     for folder in folders:
         print(f"\n== Build {folder}", flush=True)
         run(folder, "npm run build", values)
@@ -84,7 +85,8 @@ def build(name: str, api: str, folders: list[str]) -> None:
         (out / "_headers").write_text(HEADERS, encoding="utf-8")
         if folder == "shop":
             (out / "_redirects").write_text(
-                f"/quan-ly {urls['admin']} 302\n/san-pham/:id /san-pham?id=:id 301\n/cua-hang/:id /cua-hang?id=:id 301\n", encoding="utf-8")
+                f"/quan-ly {urls['admin']} 302\n/kenh-nguoi-ban {urls['seller']} 302\n/kenh-nguoi-ban/phieu {urls['seller']}/phieu 302\n"
+                "/san-pham/:id /san-pham?id=:id 301\n/cua-hang/:id /cua-hang?id=:id 301\n", encoding="utf-8")
 
 
 def deploy(name: str, api: str, folders: list[str]) -> None:
@@ -108,7 +110,7 @@ def main() -> None:
     parser.add_argument("viec", choices=["env", "build", "web"])
     parser.add_argument("--ten", required=True, help="tên miền workers.dev của tài khoản, ví dụ nhom28")
     parser.add_argument("--api", default="", help="địa chỉ backend trên Render")
-    parser.add_argument("--chi", choices=list(WEBS), help="chỉ làm một web, bỏ trống là cả ba")
+    parser.add_argument("--chi", choices=list(WEBS), help="chỉ làm một web, bỏ trống là cả bốn")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?", args.ten):
         parser.error("--ten chỉ gồm chữ thường, số và dấu gạch ngang")

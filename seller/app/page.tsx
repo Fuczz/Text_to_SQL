@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import Assistant from "@/components/Assistant";
 import Icon from "@/components/Icon";
-import { Failed } from "@/components/ProductCard";
+import { Failed } from "@/components/Basics";
 import { QUESTIONS, SECTIONS } from "@/components/seller/common";
 import CustomersTab from "@/components/seller/Customers";
 import Dashboard from "@/components/seller/Dashboard";
@@ -17,7 +17,7 @@ import StoreTab from "@/components/seller/Store";
 import VouchersTab from "@/components/seller/Vouchers";
 import Workspace, { useSection, WorkBar } from "@/components/Workspace";
 import { refreshAccount, useAccount } from "@/lib/account";
-import { ADMIN_URL, getSellerSummary, ROLE_LABEL, type Account } from "@/lib/shop";
+import { ADMIN_URL, getSellerSummary, ROLE_LABEL, SHOP_URL, type Account } from "@/lib/shop";
 import { useKept, useLoad } from "@/lib/use-load";
 
 function Seller({ a }: { a: Account }) {
@@ -36,7 +36,7 @@ function Seller({ a }: { a: Account }) {
             <p className="truncate text-base font-bold">{a.ten_cua_hang}</p>
             <p className="text-xs text-muted">
               {s?.so_sao_tb != null && `${s.so_sao_tb.toLocaleString("vi-VN")} / 5 sao, `}
-              <Link href={`/cua-hang?id=${a.cua_hang_id}`} className="underline hover:text-brand">
+              <Link href={`${SHOP_URL}/cua-hang?id=${a.cua_hang_id}`} className="underline hover:text-brand">
                 xem cửa hàng
               </Link>
             </p>
@@ -127,11 +127,11 @@ function Landing({ a }: { a?: Account }) {
             <p className="mt-7 rounded-md bg-white/10 px-4 py-3">Đơn mở cửa hàng “{a.don_mo_cua_hang?.ten_cua_hang}” của bạn đang chờ duyệt.</p>
           ) : (
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/mo-cua-hang" className="btn btn-brand min-h-12! px-6!">
+              <Link href={`${SHOP_URL}/mo-cua-hang`} className="btn btn-brand min-h-12! px-6!">
                 {a ? "Gửi đơn mở cửa hàng" : "Đăng ký bán hàng"}
               </Link>
               {!a && (
-                <Link href="/dang-nhap?next=/kenh-nguoi-ban" className="btn min-h-12! border-white/50! bg-transparent! px-6! text-white! hover:bg-white/10!">
+                <Link href="/dang-nhap" className="btn min-h-12! border-white/50! bg-transparent! px-6! text-white! hover:bg-white/10!">
                   Tôi đã có cửa hàng
                 </Link>
               )}
@@ -140,7 +140,12 @@ function Landing({ a }: { a?: Account }) {
         </div>
         <div className="relative h-64 lg:h-auto">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=1100&q=80&auto=format&fit=crop" alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" />
+          <img
+            src="https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=1100&q=80&auto=format&fit=crop"
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 size-full object-cover"
+          />
         </div>
       </section>
       <section className="wrap py-12">

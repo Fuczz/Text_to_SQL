@@ -8,8 +8,8 @@ import Header from "@/components/Header";
 import Icon from "@/components/Icon";
 import { useAccount } from "@/lib/account";
 import { useCart } from "@/lib/cart";
+import { SELLER_URL } from "@/lib/shop";
 
-const WORK = ["/kenh-nguoi-ban"];
 /** Trang có thanh mua riêng ở đáy thì không hiện thanh điều hướng của điện thoại. */
 const OWN_BAR = ["/gio-hang", "/thanh-toan", "/san-pham"];
 const under = (path: string, list: string[]) => list.some((p) => path === p || path.startsWith(`${p}/`));
@@ -20,7 +20,7 @@ function Tabs({ path }: { path: string }) {
   const tabs = [
     ["/", "home", "Trang chủ"],
     ["/tim-kiem", "menu", "Danh mục"],
-    seller ? (["/kenh-nguoi-ban", "store", "Bán hàng"] as const) : (["/don-hang", "box", "Đơn mua"] as const),
+    seller ? ([SELLER_URL, "store", "Bán hàng"] as const) : (["/don-hang", "box", "Đơn mua"] as const),
     ["/gio-hang", "cart", "Giỏ hàng"],
     ["/tai-khoan", "user", "Tôi"],
   ] as const;
@@ -39,10 +39,9 @@ function Tabs({ path }: { path: string }) {
   );
 }
 
-/** Trang mua sắm có đầu trang và chân trang; Kênh người bán là khu làm việc có khung riêng (Workspace). */
+/** Trang mua sắm có đầu trang và chân trang. Kênh người bán là web riêng (thư mục seller/). */
 export default function Chrome({ children }: { children: ReactNode }) {
   const path = usePathname();
-  if (under(path, WORK)) return <main className="flex min-h-dvh flex-1 flex-col">{children}</main>;
   return (
     <>
       <Header />

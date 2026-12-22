@@ -13,7 +13,7 @@ import SearchBox from "@/components/SearchBox";
 import { signOut, useAccount } from "@/lib/account";
 import { useCart } from "@/lib/cart";
 import { useLiked } from "@/lib/saved";
-import { ADMIN_URL, ASSISTANT_URL } from "@/lib/shop";
+import { ADMIN_URL, ASSISTANT_URL, SELLER_URL } from "@/lib/shop";
 import { useDismiss } from "@/lib/use-load";
 
 const LINKS: [string, string][] = [
@@ -77,6 +77,8 @@ export default function Header() {
   const menu = menuAt === path;
   const box = useDismiss<HTMLDivElement>(menu, () => setMenuAt(null));
   const staff = account?.role === "admin" || account?.role === "quan_ly";
+  // Người mua đã đăng nhập chỉ cần mua sắm: dải trên cùng không hiện lối vào bán hàng và trợ lý dữ liệu.
+  const buyer = account?.role === "khach_hang";
 
   return (
     // Hàng trên cùng trôi đi khi cuộn, ô tìm kiếm và giỏ hàng ở lại.
@@ -87,14 +89,16 @@ export default function Header() {
             <a href={ADMIN_URL} className="font-semibold hover:underline">
               Trang quản trị
             </a>
-          ) : (
-            <Link href="/kenh-nguoi-ban" className="flex items-center gap-1.5 font-semibold hover:underline">
+          ) : buyer ? null : (
+            <Link href={SELLER_URL} className="flex items-center gap-1.5 font-semibold hover:underline">
               <Icon name="store" size={15} /> Kênh người bán
             </Link>
           )}
-          <a href={ASSISTANT_URL} className="hover:underline max-sm:hidden">
-            Trợ lý hỏi dữ liệu
-          </a>
+          {!buyer && (
+            <a href={ASSISTANT_URL} className="hover:underline max-sm:hidden">
+              Trợ lý hỏi dữ liệu
+            </a>
+          )}
           <span className="flex-1" />
           {account ? (
             <AccountMenu a={account} />

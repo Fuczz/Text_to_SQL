@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import Gate from "@/components/Gate";
-import { Failed } from "@/components/ProductCard";
+import { Failed } from "@/components/Basics";
 import { moment } from "@/components/seller/common";
 import { formatVnd, getSellerOrder, getStoreSettings } from "@/lib/shop";
 import { useLoad, useTitle } from "@/lib/use-load";
@@ -55,7 +55,9 @@ function Slips() {
               <tbody>
                 {o.san_pham.map((i) => (
                   <tr key={i.san_pham_id}>
-                    <td>{i.ma_sp} {i.ten_san_pham}</td>
+                    <td>
+                      {i.ma_sp} {i.ten_san_pham}
+                    </td>
                     <td className="text-right">{i.so_luong}</td>
                   </tr>
                 ))}

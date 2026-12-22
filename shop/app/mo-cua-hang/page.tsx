@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Field, Notice, ProvinceSelect } from "@/components/Form";
 import Gate from "@/components/Gate";
 import { refreshAccount } from "@/lib/account";
-import { applyForStore, type Account } from "@/lib/shop";
+import { applyForStore, SELLER_URL, type Account } from "@/lib/shop";
 
 function Apply({ a }: { a: Account }) {
   const don = a.don_mo_cua_hang;
@@ -31,7 +31,7 @@ function Apply({ a }: { a: Account }) {
     return (
       <div className="card px-5 py-16 text-center">
         <p className="text-lg font-semibold">Cửa hàng {a.ten_cua_hang} đã mở</p>
-        <Link href="/kenh-nguoi-ban" className="btn btn-brand mt-4">
+        <Link href={SELLER_URL} className="btn btn-brand mt-4">
           Vào Kênh người bán
         </Link>
       </div>

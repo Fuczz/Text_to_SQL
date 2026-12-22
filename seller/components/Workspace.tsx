@@ -7,6 +7,7 @@ import AccountMenu from "@/components/AccountMenu";
 import Icon from "@/components/Icon";
 import Logo from "@/components/Logo";
 import { useAccount } from "@/lib/account";
+import { SHOP_URL } from "@/lib/shop";
 
 /** Mục đang mở nằm trên URL (?muc=) nên bấm Back hay tải lại trang đều đúng chỗ. */
 export function useSection<T extends string>(all: readonly T[]): [T, (s: T, extra?: string) => void] {
@@ -22,19 +23,20 @@ export function WorkBar({ name }: { name: string }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-card">
       <div className="flex h-15 items-center gap-3 px-4 lg:px-6">
-        <Link href="/" aria-label="Chợ Mây, trang mua sắm" className="flex items-center gap-2 font-logo text-xl font-bold text-brand">
+        <Link href={SHOP_URL} aria-label="Chợ Mây, trang mua sắm" className="flex items-center gap-2 font-logo text-xl font-bold text-brand">
           <Logo size={30} tone="brand" />
           <span className="pt-0.5 max-sm:hidden">Chợ Mây</span>
         </Link>
         <span className="border-l border-line pl-3 text-base font-semibold">{name}</span>
         <span className="flex-1" />
-        <Link href="/" className="px-2 py-2 hover:text-brand max-sm:hidden">
+        <Link href={SHOP_URL} className="px-2 py-2 hover:text-brand max-sm:hidden">
           Về trang mua sắm
         </Link>
         {account ? (
           <AccountMenu a={account} />
         ) : (
-          status === "guest" && (
+          status === "guest" &&
+          path !== "/dang-nhap" && (
             <Link href={`/dang-nhap?next=${path}`} className="btn">
               Đăng nhập
             </Link>
@@ -94,7 +96,11 @@ export default function Workspace<T extends string>({
                 >
                   <Icon name={i.icon} size={19} className="max-sm:hidden" />
                   {i.label}
-                  {!!i.count && <span className="ml-auto min-w-5.5 rounded-full bg-brand px-1.5 text-center text-xs leading-5.5 font-bold text-white tabular-nums">{i.count}</span>}
+                  {!!i.count && (
+                    <span className="ml-auto min-w-5.5 rounded-full bg-brand px-1.5 text-center text-xs leading-5.5 font-bold text-white tabular-nums">
+                      {i.count}
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>

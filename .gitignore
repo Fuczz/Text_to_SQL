@@ -6,6 +6,7 @@ frontend/.env.local
 !frontend/.env.local.example
 !shop/.env.local.example
 !admin/.env.local.example
+!seller/.env.local.example
 
 # Python
 __pycache__/
@@ -25,6 +26,9 @@ shop/next-env.d.ts
 admin/.next/
 admin/out/
 admin/next-env.d.ts
+seller/.next/
+seller/out/
+seller/next-env.d.ts
 
 # Kết quả đánh giá chi tiết
 eval/results/

@@ -1,9 +1,12 @@
 // API của Chợ Mây: xem hàng (backend/app/api/shop.py), mua bán (market.py), kênh người bán (manage.py, seller.py).
+// Web người bán (seller/) giữ một bản chép của file này: sửa kiểu dữ liệu chung thì sửa cả hai.
 import { forget } from "@/lib/keep";
 import { getSupabase } from "@/lib/supabase";
 
 export const ADMIN_URL = process.env.NEXT_PUBLIC_ADMIN_URL ?? "http://localhost:3002";
 export const ASSISTANT_URL = process.env.NEXT_PUBLIC_ASSISTANT_URL ?? "http://localhost:3000";
+export const SHOP_URL = process.env.NEXT_PUBLIC_SHOP_URL ?? "http://localhost:3001";
+export const SELLER_URL = process.env.NEXT_PUBLIC_SELLER_URL ?? "http://localhost:3003";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export interface Category {

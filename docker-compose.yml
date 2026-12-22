@@ -1,5 +1,5 @@
-# Chạy backend, web trợ lý (3000), web cửa hàng (3001) và web quản trị (3002):  docker compose up -d --build
-# Cần có sẵn .env, frontend/.env.local, shop/.env.local và admin/.env.local (xem README). CSDL nằm trên Supabase nên không có container CSDL.
+# Chạy backend, web trợ lý (3000), web cửa hàng (3001), web quản trị (3002) và web người bán (3003):  docker compose up -d --build
+# Cần có sẵn .env, frontend/.env.local, shop/.env.local, admin/.env.local và seller/.env.local (xem README). CSDL nằm trên Supabase nên không có container CSDL.
 name: text2sql
 
 services:
@@ -50,6 +50,16 @@ services:
     ports:
       - "127.0.0.1:3002:3002"
       - "[::1]:3002:3002"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  seller:
+    build: ./seller
+    ports:
+      - "127.0.0.1:3003:3003"
+      - "[::1]:3003:3003"
     depends_on:
       backend:
         condition: service_healthy

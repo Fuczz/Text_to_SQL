@@ -8,17 +8,29 @@ import { Field, Notice } from "@/components/Form";
 import Icon from "@/components/Icon";
 import Pager from "@/components/Pager";
 import Photo from "@/components/Photo";
-import { Failed, Price } from "@/components/ProductCard";
+import { Failed, Price } from "@/components/Basics";
 import { NUM } from "@/components/seller/common";
 import { toast } from "@/components/Toast";
-import { formatVnd, getCategories, getSellerProducts, saveSellerProduct, setProductsStatus, type ProductFilter, type SellerProduct } from "@/lib/shop";
+import {
+  formatVnd,
+  getCategories,
+  getSellerProducts,
+  saveSellerProduct,
+  setProductsStatus,
+  type ProductFilter,
+  type SellerProduct,
+  SHOP_URL,
+} from "@/lib/shop";
 import { useAction, useKept, useLoad } from "@/lib/use-load";
 
 function ProductForm({ p, copy, onClose, onDone }: { p: SellerProduct | null; copy: boolean; onClose: () => void; onDone: () => void }) {
   const { data: cats } = useLoad("cats", getCategories);
   const [photos, setPhotos] = useState((p?.hinh_anh ?? []).join("\n"));
   const { busy, error, run } = useAction(onDone);
-  const urls = photos.split("\n").map((u) => u.trim()).filter(Boolean);
+  const urls = photos
+    .split("\n")
+    .map((u) => u.trim())
+    .filter(Boolean);
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -115,7 +127,12 @@ function ProductForm({ p, copy, onClose, onDone }: { p: SellerProduct | null; co
   );
 }
 
-const FILTERS: [ProductFilter, string][] = [["", "Tất cả"], ["dang_ban", "Đang bán"], ["sap_het", "Sắp hết hàng"], ["ngung_ban", "Ngừng bán, bị khóa"]];
+const FILTERS: [ProductFilter, string][] = [
+  ["", "Tất cả"],
+  ["dang_ban", "Đang bán"],
+  ["sap_het", "Sắp hết hàng"],
+  ["ngung_ban", "Ngừng bán, bị khóa"],
+];
 
 /** Sửa nhanh tồn kho ngay trong bảng; Enter hoặc rời ô là lưu. */
 function StockInput({ p, reload }: { p: SellerProduct; reload: () => void }) {
@@ -129,11 +146,13 @@ function StockInput({ p, reload }: { p: SellerProduct; reload: () => void }) {
     if (v === "" || !Number.isInteger(n) || n < 0 || n > 1_000_000) return setV(String(p.ton_kho));
     if (n !== p.ton_kho)
       void run(() =>
-        saveSellerProduct({ ...p, trang_thai: p.trang_thai === "Đang bán" ? "Đang bán" : "Ngừng bán", ton_kho: n, mo_ta: p.mo_ta ?? "" }, p.id).catch((e: Error) => {
-          setV(String(p.ton_kho));
-          toast(`Chưa lưu được: ${e.message}`);
-          throw e;
-        }),
+        saveSellerProduct({ ...p, trang_thai: p.trang_thai === "Đang bán" ? "Đang bán" : "Ngừng bán", ton_kho: n, mo_ta: p.mo_ta ?? "" }, p.id).catch(
+          (e: Error) => {
+            setV(String(p.ton_kho));
+            toast(`Chưa lưu được: ${e.message}`);
+            throw e;
+          },
+        ),
       );
   }
   return (
@@ -182,7 +201,11 @@ export default function ProductsTab({ editing, setEditing }: { editing: Editing;
       {chosen.length > 0 && (
         <div className="sticky top-15 z-10 flex flex-wrap items-center gap-2.5 rounded-t-lg border-b border-line bg-brand-soft px-4 py-2 max-lg:top-27">
           <span className="mr-auto font-semibold">Đã chọn {chosen.length} sản phẩm</span>
-          {bulk.error && <span role="alert" className="text-price">{bulk.error}</span>}
+          {bulk.error && (
+            <span role="alert" className="text-price">
+              {bulk.error}
+            </span>
+          )}
           <button disabled={bulk.busy} onClick={() => setAll("Đang bán")} className="btn min-h-9!">
             Mở bán
           </button>
@@ -230,7 +253,9 @@ export default function ProductsTab({ editing, setEditing }: { editing: Editing;
       ) : !shown ? (
         <div className="skeleton m-4 h-72" />
       ) : shown.items.length === 0 ? (
-        <p className="px-4 py-16 text-center text-muted">{q || loc ? "Không có sản phẩm nào ở mục này." : "Cửa hàng chưa có sản phẩm. Thêm món đầu tiên để bắt đầu bán."}</p>
+        <p className="px-4 py-16 text-center text-muted">
+          {q || loc ? "Không có sản phẩm nào ở mục này." : "Cửa hàng chưa có sản phẩm. Thêm món đầu tiên để bắt đầu bán."}
+        </p>
       ) : (
         <>
           <div className={`relative overflow-x-auto transition-opacity ${data ? "" : "opacity-50"}`} aria-busy={!data}>
@@ -270,9 +295,15 @@ export default function ProductsTab({ editing, setEditing }: { editing: Editing;
                     </td>
                     <td>
                       <span className="flex items-center gap-3">
-                        <Photo src={p.hinh_anh[0]} name={p.ten_san_pham} id={p.id} decorative className={`size-14 shrink-0 rounded border border-line p-0.5 ${p.trang_thai !== "Đang bán" ? "opacity-50" : ""}`} />
+                        <Photo
+                          src={p.hinh_anh[0]}
+                          name={p.ten_san_pham}
+                          id={p.id}
+                          decorative
+                          className={`size-14 shrink-0 rounded border border-line p-0.5 ${p.trang_thai !== "Đang bán" ? "opacity-50" : ""}`}
+                        />
                         <span className="min-w-0">
-                          <Link href={`/san-pham?id=${p.id}`} className="line-clamp-2 leading-5 font-medium hover:text-brand">
+                          <Link href={`${SHOP_URL}/san-pham?id=${p.id}`} className="line-clamp-2 leading-5 font-medium hover:text-brand">
                             {p.ten_san_pham}
                           </Link>
                           <span className="text-xs text-muted">
@@ -292,10 +323,19 @@ export default function ProductsTab({ editing, setEditing }: { editing: Editing;
                     </td>
                     <td className="text-right tabular-nums">{NUM.format(p.da_ban)}</td>
                     <td className="text-right whitespace-nowrap">
-                      <button onClick={() => setEditing({ copy: p })} aria-label={`Nhân bản ${p.ten_san_pham}`} className="min-h-10 px-2 hover:text-brand hover:underline">
+                      <button
+                        onClick={() => setEditing({ copy: p })}
+                        aria-label={`Nhân bản ${p.ten_san_pham}`}
+                        className="min-h-10 px-2 hover:text-brand hover:underline"
+                      >
                         Nhân bản
                       </button>
-                      <button disabled={p.trang_thai === "Bị khóa"} onClick={() => setEditing(p)} aria-label={`Sửa ${p.ten_san_pham}`} className="min-h-10 px-2 font-semibold text-brand hover:underline disabled:opacity-40">
+                      <button
+                        disabled={p.trang_thai === "Bị khóa"}
+                        onClick={() => setEditing(p)}
+                        aria-label={`Sửa ${p.ten_san_pham}`}
+                        className="min-h-10 px-2 font-semibold text-brand hover:underline disabled:opacity-40"
+                      >
                         Sửa
                       </button>
                     </td>

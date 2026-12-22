@@ -4,7 +4,7 @@ import { useState } from "react";
 import Dialog from "@/components/Dialog";
 import { Field, Notice } from "@/components/Form";
 import Pager from "@/components/Pager";
-import { Failed, Price } from "@/components/ProductCard";
+import { Failed, Price } from "@/components/Basics";
 import { moment } from "@/components/seller/common";
 import { Empty, Tabs } from "@/components/seller/Parts";
 import { toast } from "@/components/Toast";

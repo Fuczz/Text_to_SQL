@@ -5,7 +5,7 @@ import Dialog from "@/components/Dialog";
 import { Field, Notice } from "@/components/Form";
 import Icon from "@/components/Icon";
 import Pager from "@/components/Pager";
-import { Failed } from "@/components/ProductCard";
+import { Failed } from "@/components/Basics";
 import { day, isoDay, NUM } from "@/components/seller/common";
 import { Empty, Table, Tabs } from "@/components/seller/Parts";
 import { toast } from "@/components/Toast";

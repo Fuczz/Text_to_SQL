@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        web: [frontend, shop, admin]
+        web: [frontend, shop, admin, seller]
     defaults:
       run:
         working-directory: ${{ matrix.web }}

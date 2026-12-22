@@ -1,10 +1,10 @@
 # Triển khai lên mạng
 
-Backend đặt trên Render, ba web đặt trên Cloudflare Workers (web tĩnh, miễn phí), CSDL vẫn là Supabase. Làm đúng thứ tự dưới đây.
+Backend đặt trên Render, bốn web đặt trên Cloudflare Workers (web tĩnh, miễn phí), CSDL vẫn là Supabase. Làm đúng thứ tự dưới đây.
 
 Backend không đặt trên Cloudflare vì gói miễn phí của Cloudflare không chạy được container Python (Containers cần gói Workers Paid).
 
-Tên miền: mỗi tài khoản Cloudflare có một tên miền `<tên>.workers.dev`, đặt ở dashboard → **Workers & Pages**. Ví dụ chọn `nhom28` thì ba web là `tro-ly.nhom28.workers.dev`, `cho-may.nhom28.workers.dev`, `quan-tri.nhom28.workers.dev`. Các lệnh dưới dùng tên đó ở `--ten`. Làm bước này trước, vì backend cần biết địa chỉ web.
+Tên miền: mỗi tài khoản Cloudflare có một tên miền `<tên>.workers.dev`, đặt ở dashboard → **Workers & Pages**. Ví dụ chọn `nhom28` thì bốn web là `tro-ly.nhom28.workers.dev`, `cho-may.nhom28.workers.dev`, `quan-tri.nhom28.workers.dev`, `ban-hang.nhom28.workers.dev`. Các lệnh dưới dùng tên đó ở `--ten`. Làm bước này trước, vì backend cần biết địa chỉ web.
 
 ## 1. Chuẩn bị CSDL
 
@@ -35,14 +35,15 @@ npx wrangler login
 python scripts/deploy_web.py web --ten nhom28 --api https://<tên>.onrender.com
 ```
 
-Lệnh build cả ba web thành file tĩnh rồi đưa lên. Nó chỉ nhúng địa chỉ Supabase và khóa `anon` (khóa công khai), không dùng gì từ `.env`. Sửa code thì chạy lại lệnh này. Muốn xem thử trước: thay `web` bằng `build`, rồi chạy `npx wrangler dev` trong thư mục của từng web.
+Lệnh build cả bốn web thành file tĩnh rồi đưa lên. Nó chỉ nhúng địa chỉ Supabase và khóa `anon` (khóa công khai), không dùng gì từ `.env`. Sửa code thì chạy lại lệnh này. Muốn xem thử trước: thay `web` bằng `build`, rồi chạy `npx wrangler dev` trong thư mục của từng web.
 
-Web tĩnh nên trang chi tiết lấy mã từ `?id=` (`/san-pham?id=12`). Địa chỉ kiểu cũ `/san-pham/12` tự chuyển sang địa chỉ mới.
+Web tĩnh nên trang chi tiết lấy mã từ `?id=` (`/san-pham?id=12`). Địa chỉ kiểu cũ `/san-pham/12` tự chuyển sang địa chỉ mới; `cho-may.../kenh-nguoi-ban` chuyển sang web người bán.
 
 Sau đó:
 
-1. Supabase → Authentication → URL Configuration: thêm ba địa chỉ web vào Redirect URLs.
+1. Supabase → Authentication → URL Configuration: thêm bốn địa chỉ web vào Redirect URLs.
 2. GitHub → Settings → Secrets → Actions: tạo `BACKEND_URL` để workflow giữ Supabase không bị tạm dừng.
+3. Backend tạo trước khi có web người bán: Render → Environment, thêm `,https://ban-hang.<tên>.workers.dev` vào cuối `CORS_ORIGINS`. Thiếu bước này thì web người bán mở được nhưng không tải được dữ liệu.
 
 ## 5. Kiểm tra trước khi đưa cho người khác dùng
 

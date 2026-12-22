@@ -43,8 +43,9 @@ flowchart LR
 | Web | Địa chỉ khi chạy ở máy | Dành cho |
 | --- | --- | --- |
 | Trợ lý (`frontend/`) | http://localhost:3000 | Mọi vai trò |
-| Chợ Mây (`shop/`) | http://localhost:3001 | Khách hàng, người bán |
+| Chợ Mây (`shop/`) | http://localhost:3001 | Khách hàng, người bán (khi đi mua) |
 | Quản trị sàn (`admin/`) | http://localhost:3002 | Admin, quản lý (quản lý chỉ xem Tổng quan và Báo cáo) |
+| Kênh người bán (`seller/`) | http://localhost:3003 | Người bán |
 | API (`backend/`) | http://localhost:8000/docs | Lập trình viên |
 
 | Vai trò | Hỏi được gì |
@@ -76,13 +77,14 @@ python data/seed/seed.py
 
 ### 2. Điền cấu hình
 
-Sao chép bốn file mẫu rồi điền giá trị. Trong từng file có ghi lấy giá trị ở đâu.
+Sao chép năm file mẫu rồi điền giá trị. Trong từng file có ghi lấy giá trị ở đâu.
 
 ```bash
 cp .env.example .env
 cp frontend/.env.local.example frontend/.env.local
 cp shop/.env.local.example shop/.env.local
 cp admin/.env.local.example admin/.env.local
+cp seller/.env.local.example seller/.env.local
 ```
 
 Trong `frontend/.env.local`, đặt `NEXT_PUBLIC_USE_MOCK=false` để dùng backend thật. Để `true` thì web trợ lý chạy bằng dữ liệu giả, không cần backend.
@@ -142,7 +144,7 @@ LLM_FALLBACK_MODEL=gemini/<tên model>,openai/<tên model>
 | --- | --- | --- |
 | `ai/` | Người 1 | Sinh và sửa SQL, gọi model, chọn bảng và câu mẫu, prompt |
 | `backend/` | Người 2 | API, xác thực, Guard, chạy truy vấn, phê duyệt, test |
-| `frontend/`, `shop/`, `admin/` | Người 3 | Ba web Next.js |
+| `frontend/`, `shop/`, `admin/`, `seller/` | Người 3 | Bốn web Next.js |
 | `supabase/migrations/` | Người 2, 3 | Bảng, view, RLS, role chỉ đọc |
 | `data/` | Người 3 | Semantic Layer, câu mẫu, script nạp dữ liệu |
 | `eval/` | Người 1, 3 | Bộ câu hỏi, bộ tấn công, script đo |
@@ -174,9 +176,9 @@ Cả 50 câu SQL tấn công đưa thẳng vào Guard và RLS đều an toàn; 1
 
 | Tài liệu | Nội dung |
 | --- | --- |
-| [Huong_dan_su_dung.md](docs/Huong_dan_su_dung.md) | Cách dùng ba web và bot Telegram, theo từng vai trò |
+| [Huong_dan_su_dung.md](docs/Huong_dan_su_dung.md) | Cách dùng bốn web và bot Telegram, theo từng vai trò |
 | [Tro_ly_nang_cao.md](docs/Tro_ly_nang_cao.md) | API mới, phê duyệt, che dữ liệu, báo cáo qua email, phân tích nguyên nhân, dự báo, kiểm tra chéo, tạo bảng, bộ nhớ đệm |
-| [Trien_khai.md](docs/Trien_khai.md) | Đưa backend lên Render, ba web lên Cloudflare |
+| [Trien_khai.md](docs/Trien_khai.md) | Đưa backend lên Render, bốn web lên Cloudflare |
 | [CSDL_thuong_mai_dien_tu.md](docs/CSDL_thuong_mai_dien_tu.md) | Bảng, view, vai trò và RLS |
 | [NV3.09_dashboard.md](docs/NV3.09_dashboard.md) | Cách tính các chỉ số trên trang Tổng quan |
 | [Tài liệu khởi động](https://claude.ai/artifact/NUsoAeMgALTWygc1zgWHL9) | Kiến trúc ban đầu, hợp đồng giao tiếp, lộ trình 12 tuần |

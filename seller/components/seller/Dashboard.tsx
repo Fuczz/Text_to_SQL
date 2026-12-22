@@ -6,7 +6,7 @@ import { AskBar } from "@/components/Assistant";
 import { RevenueBars } from "@/components/Charts";
 import Photo from "@/components/Photo";
 import { NUM, QUESTIONS, type Section } from "@/components/seller/common";
-import { formatVnd, shortVnd, type SellerSummary } from "@/lib/shop";
+import { formatVnd, shortVnd, type SellerSummary, SHOP_URL } from "@/lib/shop";
 
 const thisMonth = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit" }).format(new Date());
 
@@ -31,15 +31,33 @@ function Sales({ s }: { s: SellerSummary }) {
           )}
         </div>
         <div role="group" aria-label="Khoảng thời gian" className="flex rounded-md bg-paper p-1">
-          {([["ngay", "30 ngày"], ["thang", "12 tháng"]] as const).map(([k, label]) => (
-            <button key={k} aria-pressed={by === k} onClick={() => setBy(k)} className={`min-h-9 rounded px-3.5 ${by === k ? "bg-card font-semibold shadow-sm" : "text-muted hover:text-ink"}`}>
+          {(
+            [
+              ["ngay", "30 ngày"],
+              ["thang", "12 tháng"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              aria-pressed={by === k}
+              onClick={() => setBy(k)}
+              className={`min-h-9 rounded px-3.5 ${by === k ? "bg-card font-semibold shadow-sm" : "text-muted hover:text-ink"}`}
+            >
               {label}
             </button>
           ))}
         </div>
       </div>
-      <div className="mt-6">{by === "thang" ? <RevenueBars data={s.theo_thang.map((x) => ({ ...x, moc: x.thang }))} partial={thisMonth()} /> : <RevenueBars data={s.theo_ngay.map((x) => ({ ...x, moc: x.ngay }))} />}</div>
-      <p className="mt-2 text-xs text-muted">Tính đơn đã giao, sau giảm giá, theo ngày khách đặt.{by === "ngay" && " Đơn mới đặt chưa giao xong nên mấy ngày cuối thường thấp."}</p>
+      <div className="mt-6">
+        {by === "thang" ? (
+          <RevenueBars data={s.theo_thang.map((x) => ({ ...x, moc: x.thang }))} partial={thisMonth()} />
+        ) : (
+          <RevenueBars data={s.theo_ngay.map((x) => ({ ...x, moc: x.ngay }))} />
+        )}
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        Tính đơn đã giao, sau giảm giá, theo ngày khách đặt.{by === "ngay" && " Đơn mới đặt chưa giao xong nên mấy ngày cuối thường thấp."}
+      </p>
     </section>
   );
 }
@@ -88,7 +106,7 @@ export default function Dashboard({ s, go, ask }: { s: SellerSummary; go: Go; as
             <ol className="mt-3 space-y-3">
               {s.ban_chay.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/san-pham?id=${p.id}`} className="group flex items-center gap-3">
+                  <Link href={`${SHOP_URL}/san-pham?id=${p.id}`} className="group flex items-center gap-3">
                     <Photo src={p.anh} name={p.ten_san_pham} id={p.id} decorative className="size-11 shrink-0 rounded border border-line p-0.5" />
                     <span className="line-clamp-2 min-w-0 flex-1 leading-5 group-hover:text-brand">{p.ten_san_pham}</span>
                     <span className="shrink-0 text-right">

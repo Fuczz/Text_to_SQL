@@ -25,7 +25,7 @@ services:
         sync: false
       - key: DEMO_DATABASE_URL
         sync: false
-      - key: CORS_ORIGINS     # địa chỉ ba web, cách nhau bằng dấu phẩy, không có dấu / ở cuối
+      - key: CORS_ORIGINS     # địa chỉ bốn web, cách nhau bằng dấu phẩy, không có dấu / ở cuối
         sync: false
       - key: ASSISTANT_URL    # địa chỉ web trợ lý, dùng cho link trong email
         sync: false

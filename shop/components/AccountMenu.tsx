@@ -5,14 +5,16 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import Icon from "@/components/Icon";
 import { signOut } from "@/lib/account";
-import { ADMIN_URL, ROLE_LABEL, type Account } from "@/lib/shop";
+import { ADMIN_URL, ROLE_LABEL, SELLER_URL, type Account } from "@/lib/shop";
 import { useDismiss } from "@/lib/use-load";
 
 function menuFor(a: Account): [string, string][] {
   const items: [string, string][] = [["/tai-khoan", "Tài khoản của tôi"]];
   if (a.role === "khach_hang" || a.role === "nguoi_ban") items.push(["/don-hang", "Đơn mua"]);
   items.push(["/yeu-thich", "Đã thích"]);
-  if (a.role === "nguoi_ban") items.push(["/kenh-nguoi-ban", "Kênh người bán"]);
+  if (a.role === "nguoi_ban") items.push([SELLER_URL, "Kênh người bán"]);
+  // Dải trên cùng không còn lối vào bán hàng cho người mua: để lối mở cửa hàng ở đây.
+  if (a.role === "khach_hang") items.push(["/mo-cua-hang", "Mở cửa hàng"]);
   if (a.role === "quan_ly" || a.role === "admin") items.push([ADMIN_URL, "Trang quản trị"]);
   return items;
 }

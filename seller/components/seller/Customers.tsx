@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Pager from "@/components/Pager";
-import { Failed } from "@/components/ProductCard";
+import { Failed } from "@/components/Basics";
 import { day, NUM } from "@/components/seller/common";
 import { Empty, SearchForm, Table, Tabs } from "@/components/seller/Parts";
 import { formatVnd, getSellerCustomers } from "@/lib/shop";

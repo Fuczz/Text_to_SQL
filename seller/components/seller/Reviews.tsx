@@ -5,11 +5,11 @@ import { useState } from "react";
 import { Notice } from "@/components/Form";
 import Pager from "@/components/Pager";
 import Photo from "@/components/Photo";
-import { Failed, Stars } from "@/components/ProductCard";
+import { Failed, Stars } from "@/components/Basics";
 import { day, NUM } from "@/components/seller/common";
 import { Empty, Tabs } from "@/components/seller/Parts";
 import { toast } from "@/components/Toast";
-import { getSellerReviews, replyReview, type SellerReview } from "@/lib/shop";
+import { getSellerReviews, replyReview, type SellerReview, SHOP_URL } from "@/lib/shop";
 import { useAction, useKept, useLoad } from "@/lib/use-load";
 
 function Reply({ r, reload }: { r: SellerReview; reload: () => void }) {
@@ -42,7 +42,18 @@ function Reply({ r, reload }: { r: SellerReview; reload: () => void }) {
       }}
       className="mt-2 space-y-2"
     >
-      <textarea name="noi_dung" autoFocus required minLength={2} maxLength={500} rows={3} defaultValue={r.phan_hoi ?? ""} aria-label="Câu trả lời" placeholder="Mọi người xem sản phẩm đều đọc được câu trả lời này" className="field" />
+      <textarea
+        name="noi_dung"
+        autoFocus
+        required
+        minLength={2}
+        maxLength={500}
+        rows={3}
+        defaultValue={r.phan_hoi ?? ""}
+        aria-label="Câu trả lời"
+        placeholder="Mọi người xem sản phẩm đều đọc được câu trả lời này"
+        className="field"
+      />
       {error && <Notice kind="bad">{error}</Notice>}
       <div className="flex gap-2">
         <button disabled={busy} className="btn btn-brand min-h-9!">
@@ -69,7 +80,10 @@ export default function ReviewsTab() {
       <section className="card max-xl:order-2">
         <Tabs
           label="Lọc đánh giá"
-          options={[["cho", "Chưa trả lời"], ["", "Tất cả"]]}
+          options={[
+            ["cho", "Chưa trả lời"],
+            ["", "Tất cả"],
+          ]}
           value={tab}
           onPick={(t) => {
             setTab(t);
@@ -86,7 +100,7 @@ export default function ReviewsTab() {
           <ul className={`divide-y divide-line ${data ? "" : "opacity-50"}`}>
             {shown.items.map((r) => (
               <li key={r.id} className="p-4 sm:px-5">
-                <Link href={`/san-pham?id=${r.san_pham_id}`} className="flex items-center gap-2.5 text-muted hover:text-brand">
+                <Link href={`${SHOP_URL}/san-pham?id=${r.san_pham_id}`} className="flex items-center gap-2.5 text-muted hover:text-brand">
                   <Photo src={r.anh} name={r.ten_san_pham} id={r.san_pham_id} decorative className="size-9 shrink-0 border border-line p-0.5" />
                   <span className="truncate">{r.ten_san_pham}</span>
                 </Link>
@@ -99,7 +113,11 @@ export default function ReviewsTab() {
             ))}
           </ul>
         )}
-        {shown && <div className="pb-4"><Pager page={page} total={shown.total} size={shown.page_size} go={setPage} /></div>}
+        {shown && (
+          <div className="pb-4">
+            <Pager page={page} total={shown.total} size={shown.page_size} go={setPage} />
+          </div>
+        )}
       </section>
       <section className="card p-5">
         <h2 className="mb-3 font-bold">Theo số sao</h2>

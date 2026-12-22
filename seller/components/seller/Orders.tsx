@@ -7,7 +7,7 @@ import Dialog from "@/components/Dialog";
 import { Field, Notice } from "@/components/Form";
 import Pager from "@/components/Pager";
 import Photo from "@/components/Photo";
-import { Failed, Price } from "@/components/ProductCard";
+import { Failed, Price } from "@/components/Basics";
 import { moment } from "@/components/seller/common";
 import OrderActions from "@/components/seller/OrderActions";
 import { Empty, SearchForm, Tabs } from "@/components/seller/Parts";
@@ -16,7 +16,7 @@ import { CARRIERS, confirmOrders, formatVnd, getSellerOrder, getSellerOrders } f
 import { useAction, useKept, useLoad } from "@/lib/use-load";
 
 const STATUSES = ["Chờ xác nhận", "Đang giao", "Đã giao", "Đã hủy", "Trả hàng", ""] as const;
-export const slipUrl = (ids: number[]) => `/kenh-nguoi-ban/phieu?don=${ids.join(",")}`;
+export const slipUrl = (ids: number[]) => `/phieu?don=${ids.join(",")}`;
 
 function DetailDialog({ id, onClose }: { id: number; onClose: () => void }) {
   const { data: o, error, retry } = useLoad(`sod${id}`, () => getSellerOrder(id));
@@ -48,7 +48,14 @@ function DetailDialog({ id, onClose }: { id: number; onClose: () => void }) {
                 {o.trang_thai}
                 {o.ly_do_huy && <span className="font-normal text-muted">, lý do: {o.ly_do_huy}</span>}
               </h3>
-              {steps.map(([k, v]) => v && <p key={k}>{k}: {v}</p>)}
+              {steps.map(
+                ([k, v]) =>
+                  v && (
+                    <p key={k}>
+                      {k}: {v}
+                    </p>
+                  ),
+              )}
               {o.don_vi_van_chuyen && <p>Đơn vị giao: {o.don_vi_van_chuyen}</p>}
             </section>
           </div>
@@ -58,7 +65,9 @@ function DetailDialog({ id, onClose }: { id: number; onClose: () => void }) {
                 <Photo src={i.anh} name={i.ten_san_pham} id={i.san_pham_id} decorative className="size-12 shrink-0 border border-line p-0.5" />
                 <span className="min-w-0 flex-1">
                   {i.ten_san_pham}
-                  <span className="block text-muted">{formatVnd(i.don_gia)} x {i.so_luong}</span>
+                  <span className="block text-muted">
+                    {formatVnd(i.don_gia)} x {i.so_luong}
+                  </span>
                 </span>
                 <span className="tabular-nums">{formatVnd(i.thanh_tien)}</span>
               </li>
@@ -175,7 +184,12 @@ export default function OrdersTab({ onChange }: { onChange: () => void }) {
         {here.length > 0 && (
           <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-1.5 sm:px-5">
             <label className="flex min-h-9 items-center gap-2.5">
-              <input type="checkbox" checked={chosen.length === here.length} onChange={(e) => setPicked(e.target.checked ? here : [])} className="size-4.5 accent-brand" />
+              <input
+                type="checkbox"
+                checked={chosen.length === here.length}
+                onChange={(e) => setPicked(e.target.checked ? here : [])}
+                className="size-4.5 accent-brand"
+              />
               {chosen.length ? `Đã chọn ${chosen.length} đơn` : "Chọn cả trang"}
             </label>
             {chosen.length > 0 && (

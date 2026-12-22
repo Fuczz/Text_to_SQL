@@ -175,8 +175,9 @@ Test phân quyền và mua bán: `backend/tests/test_market.py`, `test_operation
 | `/thanh-toan`, `/don-hang` | khách hàng, người bán |
 | `/mo-cua-hang` | khách hàng |
 | `/yeu-thich` | mọi người (lưu trong trình duyệt) |
-| `/kenh-nguoi-ban` | người bán; người khác thấy trang giới thiệu và nút mở cửa hàng |
-| `/kenh-nguoi-ban/phieu?don=1,2` | người bán: in phiếu giao hàng |
+| `/kenh-nguoi-ban` | chuyển sang web người bán (`seller/`, cổng 3003) |
+
+Web người bán (`seller/`) là web riêng: `/` là Kênh người bán (người khác thấy trang giới thiệu và nút mở cửa hàng, nút này dẫn về `/mo-cua-hang` của Chợ Mây), `/phieu?don=1,2` in phiếu giao hàng, `/dang-nhap` đăng nhập. `seller/lib/shop.ts` là bản chép của `shop/lib/shop.ts`.
 
 Ảnh hỏng thì `shop/components/ProductArt.tsx` vẽ hình thay theo loại hàng. Giỏ hàng nằm trong trình duyệt cho tới khi đặt.
 
@@ -205,7 +206,7 @@ Mỗi lượt đi về Supabase (Tokyo) mất khoảng 110 ms, còn truy vấn t
 
 ### Trợ lý số liệu
 
-Nút "Hỏi số liệu" có ở `/kenh-nguoi-ban` (`shop/components/Assistant.tsx`) và web quản trị (`admin/components/Assistant.tsx`), gọi cùng `POST /ask` với web trợ lý.
+Nút "Hỏi số liệu" có ở Kênh người bán (`seller/components/Assistant.tsx`) và web quản trị (`admin/components/Assistant.tsx`), gọi cùng `POST /ask` với web trợ lý.
 
 - Prompt sinh SQL có thêm phần người hỏi (vai trò, cửa hàng), nên người bán hỏi "của tôi" là hiểu đúng cửa hàng. Phần này chỉ giúp AI hiểu câu hỏi; chặn dữ liệu vẫn do guard và RLS.
 - `AskRequest.conversation_id` (UUID, không bắt buộc) do trình duyệt tạo. Backend lấy 3 lượt gần nhất để hiểu câu hỏi nối tiếp; dùng mã của người khác thì nhận 404.

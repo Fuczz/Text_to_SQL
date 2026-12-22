@@ -1,0 +1,6 @@
+// Đưa web tĩnh lên Cloudflare Workers. Dùng qua scripts/deploy_web.py.
+{
+  "name": "ban-hang",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./out", "not_found_handling": "404-page" }
+}

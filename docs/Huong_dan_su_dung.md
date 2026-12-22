@@ -6,11 +6,12 @@ Dành cho người dùng web, không cần biết lập trình hay SQL. Muốn c
 
 | Web | Địa chỉ | Ai dùng |
 | --- | --- | --- |
-| Chợ Mây | https://cho-may.leminhtriet3105206.workers.dev | Khách mua hàng, người bán |
+| Chợ Mây | https://cho-may.leminhtriet3105206.workers.dev | Khách mua hàng |
 | Trợ lý hỏi dữ liệu | https://tro-ly.leminhtriet3105206.workers.dev | Mọi người có tài khoản |
 | Quản trị sàn | https://quan-tri.leminhtriet3105206.workers.dev | Admin; quản lý chỉ xem Tổng quan và Báo cáo |
+| Kênh người bán | https://ban-hang.leminhtriet3105206.workers.dev | Người bán |
 
-Một tài khoản dùng chung cho cả ba web, nhưng phải đăng nhập ở từng web. Máy chủ ngủ khi không ai dùng, nên lần mở đầu tiên có thể chờ khoảng một phút.
+Một tài khoản dùng chung cho cả bốn web, nhưng phải đăng nhập ở từng web. Máy chủ ngủ khi không ai dùng, nên lần mở đầu tiên có thể chờ khoảng một phút.
 
 **Chưa có tài khoản?** Vào Chợ Mây, bấm **Đăng ký**. Tài khoản mới là khách hàng. Muốn bán hàng thì nộp đơn mở cửa hàng ([xem bên dưới](#mở-cửa-hàng)). Vai trò quản lý và admin do admin cấp.
 
@@ -135,9 +136,11 @@ Trên web Chợ Mây. Đây là sàn mô phỏng: **không thu tiền thật, kh
 
 ### Mở cửa hàng
 
-Bấm **Kênh người bán** ở góc trên Chợ Mây, điền tên cửa hàng, nơi gửi hàng và mặt hàng, rồi **Gửi đơn**. Admin duyệt xong thì bạn vào được Kênh người bán. Đơn bị từ chối có ghi lý do, sửa rồi gửi lại được.
+Đăng nhập Chợ Mây, mở menu tên tài khoản ở góc trên, chọn **Mở cửa hàng** (hoặc **Mở cửa hàng** ở chân trang). Điền tên cửa hàng, nơi gửi hàng và mặt hàng, rồi **Gửi đơn**. Admin duyệt xong thì bạn vào được Kênh người bán. Đơn bị từ chối có ghi lý do, sửa rồi gửi lại được.
 
 ### Kênh người bán
+
+Kênh người bán là web riêng, mở từ **Kênh người bán** ở góc trên Chợ Mây hoặc vào thẳng địa chỉ ở bảng đầu trang. Lần đầu mở phải đăng nhập lại, vì mỗi web giữ phiên đăng nhập riêng. Người mua đã đăng nhập không thấy lối vào này trên Chợ Mây.
 
 | Mục | Việc làm ở đây |
 | --- | --- |
