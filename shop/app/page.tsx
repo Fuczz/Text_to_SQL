@@ -6,6 +6,7 @@ import CategoryMenu from "@/components/CategoryMenu";
 import Icon from "@/components/Icon";
 import Photo from "@/components/Photo";
 import ProductCard, { DiscountTag, Failed, MallBadge, Price, ProductCardSkeleton } from "@/components/ProductCard";
+import ForYou from "@/components/ForYou";
 import Shelf, { GRID, RecentlySeen } from "@/components/Shelf";
 import VoucherTicket from "@/components/VoucherTicket";
 import { discountPercent, formatVnd, getCategories, getMalls, getProducts, getVouchers, type Product } from "@/lib/shop";
@@ -14,9 +15,33 @@ import { useKept, useLoad } from "@/lib/use-load";
 // Ảnh bìa lấy từ chính ảnh của sản phẩm đang bán (Unsplash), màu nền chọn theo ảnh.
 const shot = (id: string, w: number) => `https://images.unsplash.com/photo-${id}?w=${w}&q=80&auto=format&fit=crop`;
 const SLIDES = [
-  { title: "Đôi giày cho buổi chạy sáng mai", sub: "Nike, Saucony, ASICS và New Balance", cta: "Xem giày thể thao", href: "/tim-kiem?category=902", photo: "1542291026-7eec264c27ff", bg: "#c9051b", at: "center" },
-  { title: "Dọn lại góc làm việc", sub: "Bàn, đèn, màn hình và chuột phím", cta: "Xem nội thất", href: "/tim-kiem?category=404", photo: "1518455027359-f3f8164ba6bd", bg: "#3b4a54", at: "center" },
-  { title: "Cuối tuần ngủ ngoài trời", sub: "Lều tự bung, bình giữ nhiệt, đồ dã ngoại", cta: "Xem đồ dã ngoại", href: "/tim-kiem?category=903", photo: "1504280390367-361c6d9f38f4", bg: "#17343b", at: "center 60%" },
+  {
+    title: "Đôi giày cho buổi chạy sáng mai",
+    sub: "Nike, Saucony, ASICS và New Balance",
+    cta: "Xem giày thể thao",
+    href: "/tim-kiem?category=902",
+    photo: "1542291026-7eec264c27ff",
+    bg: "#c9051b",
+    at: "center",
+  },
+  {
+    title: "Dọn lại góc làm việc",
+    sub: "Bàn, đèn, màn hình và chuột phím",
+    cta: "Xem nội thất",
+    href: "/tim-kiem?category=404",
+    photo: "1518455027359-f3f8164ba6bd",
+    bg: "#3b4a54",
+    at: "center",
+  },
+  {
+    title: "Cuối tuần ngủ ngoài trời",
+    sub: "Lều tự bung, bình giữ nhiệt, đồ dã ngoại",
+    cta: "Xem đồ dã ngoại",
+    href: "/tim-kiem?category=903",
+    photo: "1504280390367-361c6d9f38f4",
+    bg: "#17343b",
+    at: "center 60%",
+  },
 ];
 
 function Hero() {
@@ -28,7 +53,8 @@ function Hero() {
     const t = setInterval(() => step(1), 6500);
     return () => clearInterval(t);
   }, [paused, at]);
-  const arrow = "absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-ink opacity-0 transition-opacity group-hover/hero:opacity-100 focus-visible:opacity-100 max-md:hidden";
+  const arrow =
+    "absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-ink opacity-0 transition-opacity group-hover/hero:opacity-100 focus-visible:opacity-100 max-md:hidden";
   return (
     <div
       role="group"
@@ -72,7 +98,13 @@ function Hero() {
       </button>
       <div className="absolute bottom-2 left-3 z-10 flex sm:bottom-4 sm:left-6 lg:left-9">
         {SLIDES.map((s, i) => (
-          <button key={s.title} aria-label={`Tấm ${i + 1}: ${s.title}`} aria-current={i === at} onClick={() => setAt(i)} className="grid h-6 w-9 place-items-center">
+          <button
+            key={s.title}
+            aria-label={`Tấm ${i + 1}: ${s.title}`}
+            aria-current={i === at}
+            onClick={() => setAt(i)}
+            className="grid h-6 w-9 place-items-center"
+          >
             <span className={`h-0.75 w-7 rounded-full ${i === at ? "bg-white" : "bg-white/40"}`} />
           </button>
         ))}
@@ -95,7 +127,10 @@ function CategoryStrip() {
     return cats.map((c, i) => ({ ...c, p: best[i] as Product | undefined }));
   });
   return (
-    <nav aria-label="Danh mục" className="no-scrollbar -mx-3 mt-4 grid auto-cols-[5.5rem] grid-flow-col grid-rows-2 gap-x-1 gap-y-4 overflow-x-auto px-3 lg:hidden">
+    <nav
+      aria-label="Danh mục"
+      className="no-scrollbar -mx-3 mt-4 grid auto-cols-[5.5rem] grid-flow-col grid-rows-2 gap-x-1 gap-y-4 overflow-x-auto px-3 lg:hidden"
+    >
       {(data ?? []).map((c) => (
         <Link key={c.id} href={`/tim-kiem?category=${c.id}`} className="flex flex-col items-center gap-1.5 text-center text-xs leading-4">
           <span className="overflow-hidden rounded-lg">
@@ -196,7 +231,13 @@ function Stories() {
       {STORIES.map((s) => (
         <Link key={s.href} href={s.href} className="group relative flex h-60 items-end overflow-hidden rounded-lg bg-ink p-6 text-white">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={shot(s.photo, 1000)} alt="" loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover transition-[scale] duration-500 group-hover:scale-103" />
+          <img
+            src={shot(s.photo, 1000)}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 size-full object-cover transition-[scale] duration-500 group-hover:scale-103"
+          />
           <span className="absolute inset-0 bg-linear-to-t from-black/75 to-black/0 to-75%" />
           <span className="relative">
             <span className="block max-w-72 text-2xl leading-8 font-bold text-balance">{s.title}</span>
@@ -210,7 +251,15 @@ function Stories() {
   );
 }
 
-const TABS: [number, string][] = [[0, "Toàn sàn"], [10, "Máy tính"], [1, "Phụ kiện điện thoại"], [2, "Thời trang nữ"], [4, "Nhà cửa"], [9, "Thể thao"], [5, "Làm đẹp"]];
+const TABS: [number, string][] = [
+  [0, "Toàn sàn"],
+  [10, "Máy tính"],
+  [1, "Phụ kiện điện thoại"],
+  [2, "Thời trang nữ"],
+  [4, "Nhà cửa"],
+  [9, "Thể thao"],
+  [5, "Làm đẹp"],
+];
 function Best() {
   const [cat, setCat] = useState(0);
   const { data, error, retry } = useLoad(`best${cat}`, () => getProducts({ category: cat, sort: "ban_chay", page_size: 6 }));
@@ -237,42 +286,9 @@ function Best() {
         <Failed message={`Không tải được sản phẩm: ${error.message}`} onRetry={retry} />
       ) : (
         <div className={`${GRID} transition-opacity ${shown && !data ? "opacity-50" : ""}`} aria-busy={!data}>
-          {shown ? shown.items.map((p, i) => <ProductCard key={p.id} p={p} rank={i + 1} />) : Array.from({ length: 6 }, (_, i) => <ProductCardSkeleton key={i} />)}
-        </div>
-      )}
-    </Shelf>
-  );
-}
-
-const MORE = 24;
-function TopRated() {
-  const [pages, setPages] = useState<Product[][]>([]);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const { data: first } = useLoad("goi-y", () => getProducts({ sort: "danh_gia", page_size: MORE }));
-  const items = [...(first?.items ?? []), ...pages.flat()];
-
-  async function more() {
-    setBusy(true);
-    setFailed(false);
-    try {
-      const next = await getProducts({ sort: "danh_gia", page: pages.length + 2, page_size: MORE });
-      setPages((p) => [...p, next.items]);
-    } catch {
-      setFailed(true);
-    }
-    setBusy(false);
-  }
-
-  return (
-    <Shelf title="Được người mua chấm điểm cao">
-      <div className={GRID}>{first ? items.map((p) => <ProductCard key={p.id} p={p} />) : Array.from({ length: 12 }, (_, i) => <ProductCardSkeleton key={i} />)}</div>
-      {first && items.length < first.total && (
-        <div className="mt-6 text-center">
-          {failed && <p className="mb-2 text-price">Chưa tải thêm được, thử lại nhé.</p>}
-          <button onClick={() => void more()} disabled={busy} className="btn min-w-72">
-            {busy ? "Đang tải…" : "Xem thêm sản phẩm"}
-          </button>
+          {shown
+            ? shown.items.map((p, i) => <ProductCard key={p.id} p={p} rank={i + 1} />)
+            : Array.from({ length: 6 }, (_, i) => <ProductCardSkeleton key={i} />)}
         </div>
       )}
     </Shelf>
@@ -294,7 +310,7 @@ export default function HomePage() {
       <RecentlySeen />
       <Best />
       <Stories />
-      <TopRated />
+      <ForYou title="Gợi ý hôm nay" />
     </>
   );
 }

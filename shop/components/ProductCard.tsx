@@ -55,7 +55,8 @@ export function LikeButton({ id, name, className = "" }: { id: number; name: str
   );
 }
 
-export default function ProductCard({ p, rank }: { p: Product; rank?: number }) {
+/** `note`: một dòng nhỏ nói vì sao món này hiện ở đây (gợi ý, mua lại). */
+export default function ProductCard({ p, rank, note }: { p: Product; rank?: number; note?: string }) {
   const freeFrom = useConfig().mien_phi_giao_tu;
   const off = discountPercent(p);
   return (
@@ -66,6 +67,14 @@ export default function ProductCard({ p, rank }: { p: Product; rank?: number }) 
         {rank && <span className="absolute top-0 left-3 rounded-b bg-brand px-2 pt-1.5 pb-1 text-sm leading-none font-bold text-white tabular-nums">{rank}</span>}
       </div>
       <div className="flex flex-1 flex-col px-3 pt-2 pb-3">
+        {note && (
+          <p className="mb-1 flex min-w-0 items-center gap-1 text-xs leading-4 text-brand">
+            <Icon name="spark" size={12} className="shrink-0" />
+            <span className="truncate" title={note}>
+              {note}
+            </span>
+          </p>
+        )}
         <h3 className="line-clamp-2 min-h-10 leading-5">
           <Link href={`/san-pham?id=${p.id}`} className="after:absolute after:inset-0">
             {p.loai_cua_hang === "Mall" && (

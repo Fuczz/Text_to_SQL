@@ -319,6 +319,58 @@ export const placeOrder = (body: CartRequest & { phuong_thuc: Payment; giao_toi:
     { method: "POST", body },
   );
 export const getMyOrders = () => authed<Order[]>("/shop/my-orders");
+
+/** Số liệu mua sắm của chính mình (backend/app/api/buyer.py). Tiền là đơn đã giao, sau giảm giá. */
+export interface MySummary {
+  so_don: number;
+  da_giao: number;
+  dang_xu_ly: number;
+  da_huy: number;
+  tra_hang: number;
+  tong_chi: number;
+  tiet_kiem: number;
+  phi_van_chuyen: number;
+  so_mon: number;
+  so_cua_hang: number;
+  don_dau_tien: string | null;
+  don_gan_nhat: string | null;
+  gia_tri_tb: number | null;
+  thanh_toan_hay_dung: string | null;
+  theo_thang: { thang: string; chi: number; so_don: number }[];
+  danh_muc: { id: number; ten_danh_muc: string; chi: number; so_mon: number }[];
+  cua_hang: { id: number; ten_cua_hang: string; loai: string; so_don: number; chi: number }[];
+  thuong_hieu: { thuong_hieu: string; so_mon: number }[];
+  mua_lai: { id: number; ten_san_pham: string; anh: string | null; gia_niem_yet: number; ton_kho: number; da_mua: number; lan_cuoi: string; gia_lan_truoc: number }[];
+  da_danh_gia: number;
+  sao_tb_da_cho: number | null;
+  cho_danh_gia: number;
+  hang: string;
+  hang_sau: string | null;
+  moc_sau: number | null;
+  con_thieu: number | null;
+  tien_do: number;
+}
+export const getMySummary = () => authed<MySummary>("/shop/my-summary");
+
+/** Món gợi ý kèm một câu lý do ngắn. */
+export type Suggested = Product & { ly_do: string };
+export interface SuggestQuery {
+  seed: number;
+  seen: number[];
+  liked: number[];
+  about?: number;
+  page?: number;
+  page_size?: number;
+}
+/** Đăng nhập thì backend tính cả món đã mua; cùng `seed` thì cùng thứ tự, đổi `seed` là xáo lại. */
+export function getSuggestions(q: SuggestQuery, signedIn: boolean) {
+  const s = new URLSearchParams({ seed: String(q.seed), page: String(q.page ?? 1), page_size: String(q.page_size ?? 24) });
+  if (q.seen.length) s.set("seen", q.seen.slice(0, 24).join(","));
+  if (q.liked.length) s.set("liked", q.liked.slice(0, 24).join(","));
+  if (q.about) s.set("about", String(q.about));
+  const path = `${signedIn ? "/shop/for-you" : "/shop/recommendations"}?${s}`;
+  return signedIn ? authed<Paged<Suggested>>(path) : get<Paged<Suggested>>(path);
+}
 export const CANCEL_REASONS = ["Khách đổi ý", "Đặt nhầm sản phẩm", "Giao quá lâu", "Tìm được giá tốt hơn"];
 export const cancelOrder = (id: number, ly_do: string) =>
   authed(`/shop/orders/${id}/cancel`, { method: "POST", body: { ly_do } });

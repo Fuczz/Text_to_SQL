@@ -38,6 +38,9 @@ const seen = makeList("cho-may-vua-xem");
 
 export const useLiked = liked.use;
 export const useSeen = seen.use;
+/** Đọc một lần, không theo dõi: gợi ý chụp danh sách lúc mở trang để thích thêm món không làm cả kệ xáo lại. */
+export const readSeen = seen.read;
+export const readLiked = liked.read;
 export const markSeen = (id: number) => seen.write([id, ...seen.read().filter((x) => x !== id)]);
 /** Trả về true nếu vừa thêm vào yêu thích. */
 export function toggleLiked(id: number): boolean {

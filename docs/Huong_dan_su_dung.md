@@ -132,6 +132,23 @@ Trên web Chợ Mây. Đây là sàn mô phỏng: **không thu tiền thật, kh
 | Đang giao | Bấm **Đã nhận được hàng** khi nhận được |
 | Đã giao | Đánh giá, hoặc yêu cầu trả hàng, hoàn tiền |
 
+### Trang Tài khoản
+
+Bấm tên bạn ở góc trên, chọn **Tài khoản của tôi**. Cột trái có các mục:
+
+- **Tổng quan:** hạng thành viên (Đồng, Bạc, Vàng, Kim cương, tính theo tiền đơn đã giao) và số tiền cần mua thêm để lên hạng, tổng chi tiêu, tiền tiết kiệm nhờ mã, chi tiêu 12 tháng (rê chuột vào cột để xem số), loại hàng, cửa hàng, thương hiệu bạn hay mua, thói quen mua sắm.
+- **Mua lại:** món đã nhận mà cửa hàng vẫn bán. Món rẻ hơn lần trước sẽ có ghi chú.
+- **Ưu đãi cho bạn:** mã giảm giá còn hạn, mã của cửa hàng bạn hay mua đứng đầu.
+- **Hồ sơ và địa chỉ**, **Đổi mật khẩu**. Mật khẩu mới dùng cho cả bốn web.
+
+### Gợi ý sản phẩm
+
+Kệ gợi ý nằm ở cuối trang chủ, trang sản phẩm, giỏ hàng, trang Đã thích và trang Tổng quan. Dưới tên mỗi món có một dòng nói vì sao món đó được gợi ý.
+
+- Gợi ý dựa trên món bạn vừa xem và đã thích (lưu trong trình duyệt), món đã mua (khi đăng nhập), cộng thêm món bán chạy, được chấm cao hoặc đang giảm giá để bạn khám phá.
+- Mỗi lần vào trang, thứ tự được xáo lại, nên không lần nào giống lần nào. Món hợp gu hơn có nhiều khả năng đứng đầu hơn, nhưng không chắc chắn đứng đầu.
+- Không gợi ý lại món bạn đã mua, đã thích hoặc vừa xem. Một cửa hàng không chiếm quá 3 món trong một lượt.
+
 ## Bán hàng
 
 ### Mở cửa hàng

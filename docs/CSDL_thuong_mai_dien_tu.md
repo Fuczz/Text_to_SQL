@@ -148,6 +148,7 @@ Chỉ thêm bảng và cột, không xóa hay đổi tên gì. Chạy lại nhi�
 |---|---|---|
 | Xem hàng | `backend/app/api/shop.py` | `GET /shop/categories`, `/shop/products`, `/shop/products/{id}`, `/shop/stores/{id}`, `/shop/vouchers`, `/shop/malls`, `/shop/my-orders` |
 | Mua hàng | `backend/app/api/market.py` | `GET, PUT /shop/account`; `POST /shop/quote`, `/shop/orders`, `/shop/orders/{id}/cancel`, `/shop/orders/{id}/received`, `/shop/orders/{id}/return`, `/shop/reviews`, `/shop/seller-application`; `GET /shop/returns`, `/shop/config` |
+| Người mua | `backend/app/api/buyer.py` | `GET /shop/my-summary` (hạng, chi tiêu, thói quen, món mua lại); `GET /shop/recommendations` (khách, nhận `seen`, `liked`, `about`), `/shop/for-you` (đăng nhập, cộng thêm món đã mua). Cả hai nhận `seed`, `page`, `page_size` |
 | Người bán | `backend/app/api/manage.py` | `GET /seller/summary`, `/seller/orders`, `/seller/products`; `POST /seller/orders/{id}`, `/seller/products`; `PUT /seller/products/{id}` |
 | Người bán, vận hành | `seller.py` | `/seller/orders/{id}`, `/seller/orders-confirm`, `/seller/returns`, `/seller/products-status`, `/seller/vouchers`, `/seller/reviews`, `/seller/customers`, `/seller/report`, `/seller/store` |
 | Quản lý | `manage.py`, `admin.py` | `GET /manage/overview`, `/admin/report` |
@@ -158,6 +159,8 @@ Phần dùng chung của người bán và admin (phân trang, mã giảm giá, 
 
 `GET /shop/products` nhận thêm `ids` (tối đa 48 mã). `GET /seller/products` nhận thêm `loc`: `dang_ban`, `sap_het`, `ngung_ban`.
 `GET /seller/summary` trả thêm `theo_ngay`, `ban_chay`, `can_nhap`, `doanh_thu_cung_ky`.
+
+Gợi ý không xếp theo mới nhất: mỗi món được chấm điểm theo độ hợp gu (loại hàng, thương hiệu, giá quen mua), độ bán chạy, số sao và mức giảm, rồi xếp ngẫu nhiên có trọng số theo `seed`. Web tạo `seed` mới mỗi lần mở trang nên thứ tự đổi, còn "Xem thêm" giữ `seed` để không lặp món. Bảng đánh giá ai cũng đọc được, nên các truy vấn về đánh giá của mình đều lọc theo `ma_kh`. Test: `backend/tests/test_buyer.py`.
 
 Dữ liệu công khai được nhớ tạm 5 phút trong backend và được xóa ngay khi có thao tác ghi. Quá 5 phút thì trả bản cũ và tải bản mới ở nền. Chạy lại `seed.py` thì khởi động lại backend.
 
@@ -171,7 +174,8 @@ Test phân quyền và mua bán: `backend/tests/test_market.py`, `test_operation
 | Trang | Dành cho |
 |---|---|
 | `/`, `/tim-kiem`, `/san-pham/[id]`, `/cua-hang/[id]`, `/gio-hang` | mọi người |
-| `/dang-ky`, `/dang-nhap`, `/tai-khoan` | mọi tài khoản |
+| `/dang-ky`, `/dang-nhap` | mọi tài khoản |
+| `/tai-khoan?muc=tong-quan\|mua-lai\|uu-dai\|ho-so\|bao-mat` | khách hàng, người bán (quản lý, admin chỉ có hồ sơ và mật khẩu) |
 | `/thanh-toan`, `/don-hang` | khách hàng, người bán |
 | `/mo-cua-hang` | khách hàng |
 | `/yeu-thich` | mọi người (lưu trong trình duyệt) |

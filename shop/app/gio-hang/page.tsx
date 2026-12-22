@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import ForYou from "@/components/ForYou";
 import Icon from "@/components/Icon";
 import Photo from "@/components/Photo";
 import { Price } from "@/components/ProductCard";
@@ -19,14 +20,17 @@ export default function CartPage() {
 
   if (items.length === 0)
     return (
-      <div className="card px-5 py-20 text-center">
-        <h1 className="sr-only">Giỏ hàng</h1>
-        <Icon name="cart" size={60} className="mx-auto text-brand" />
-        <p className="mt-3 text-lg font-semibold">Giỏ hàng đang trống</p>
-        <Link href="/" className="btn btn-brand mt-4 min-w-44">
-          Mua sắm ngay
-        </Link>
-      </div>
+      <>
+        <div className="card px-5 py-20 text-center">
+          <h1 className="sr-only">Giỏ hàng</h1>
+          <Icon name="cart" size={60} className="mx-auto text-brand" />
+          <p className="mt-3 text-lg font-semibold">Giỏ hàng đang trống</p>
+          <Link href="/" className="btn btn-brand mt-4 min-w-44">
+            Mua sắm ngay
+          </Link>
+        </div>
+        <ForYou title="Gợi ý cho bạn" size={12} />
+      </>
     );
 
   return (
@@ -91,6 +95,7 @@ export default function CartPage() {
           Mua hàng
         </Link>
       </div>
+      <ForYou title="Mua kèm cho đủ đơn" size={12} more={false} />
     </>
   );
 }

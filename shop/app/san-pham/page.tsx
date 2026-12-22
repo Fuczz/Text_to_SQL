@@ -8,6 +8,7 @@ import Icon from "@/components/Icon";
 import Photo from "@/components/Photo";
 import ProductCard, { DiscountTag, Failed, LikeButton, MallBadge, Price, Stars } from "@/components/ProductCard";
 import Quantity from "@/components/Quantity";
+import ForYou from "@/components/ForYou";
 import Shelf, { GRID, RecentlySeen } from "@/components/Shelf";
 import { toast } from "@/components/Toast";
 import { addToCart } from "@/lib/cart";
@@ -384,6 +385,7 @@ function Product({ id }: { id: number }) {
           </div>
         </Shelf>
       )}
+      <ForYou key={p.id} title="Có thể bạn cũng thích" about={p.id} size={12} />
       <RecentlySeen except={p.id} />
     </>
   );

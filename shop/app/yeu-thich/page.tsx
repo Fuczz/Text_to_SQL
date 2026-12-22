@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import ForYou from "@/components/ForYou";
 import ProductCard, { ProductCardSkeleton } from "@/components/ProductCard";
 import { GRID, RecentlySeen, useProductsById } from "@/components/Shelf";
 import { useLiked } from "@/lib/saved";
@@ -23,6 +24,7 @@ export default function LikedPage() {
         <div className={GRID}>{items ? items.map((p) => <ProductCard key={p.id} p={p} />) : ids.slice(0, 12).map((id) => <ProductCardSkeleton key={id} />)}</div>
       )}
       <RecentlySeen />
+      <ForYou title="Giống gu của bạn" size={12} />
     </>
   );
 }
