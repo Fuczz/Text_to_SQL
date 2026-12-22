@@ -313,7 +313,7 @@ export interface AiOverview {
   theo_vai_tro: { ten: Role; so_cau: number }[];
   theo_model: { ten: string; so_cau: number; ok: number; tre_giua: number | null; tokens: number; chi_phi: number | null }[];
   /** Thời gian từng bước (ms). Rỗng khi chưa chạy migration 009 hoặc chưa có câu nào được đo. */
-  theo_buoc: { buoc: string; ten: string; so_cau: number; giua: number; cham: number }[];
+  theo_buoc?: { buoc: string; ten: string; so_cau: number; giua: number; cham: number }[];
 }
 export interface AiLog {
   id: string;
