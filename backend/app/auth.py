@@ -79,13 +79,18 @@ def get_current_user(
 ) -> UserContext:
     if creds is None:
         raise _unauthorized("Chưa đăng nhập")
+    return user_from_token(creds.credentials, reading=request is not None and request.method == "GET")
+
+
+def user_from_token(token: str, reading: bool = False) -> UserContext:
+    """Token Supabase → quyền hiện tại. Dùng cho API thường và cho kết nối WebSocket (gửi token trong tin đầu tiên)."""
     try:
-        claims = _decode(creds.credentials)
+        claims = _decode(token)
     except jwt.PyJWTError as exc:
         raise _unauthorized(f"Token không hợp lệ: {exc}") from exc
 
     user_id = claims.get("sub")
-    profile = _profile(user_id, reading=request is not None and request.method == "GET")
+    profile = _profile(user_id, reading=reading)
     if profile is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Tài khoản chưa có hồ sơ trong app.profiles")
     if profile["bi_khoa"]:

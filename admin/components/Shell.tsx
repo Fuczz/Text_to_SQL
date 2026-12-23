@@ -8,6 +8,7 @@ import Icon from "@/components/Icon";
 import Lens from "@/components/Lens";
 import { refreshAccount, signOut, useAccount } from "@/lib/account";
 import { api, ROLE_LABEL, SHOP_URL, type Account, type Todo } from "@/lib/api";
+import { useLive } from "@/lib/live";
 import { isFullMotion, setFullMotion, useFullMotion } from "@/lib/motion";
 import { useDismiss, useLoad } from "@/lib/use-load";
 
@@ -197,6 +198,7 @@ function Console({ me, children }: { me: Account; children: ReactNode }) {
   const here = NAV.flatMap((g) => g.items).find((i) => at(path, i.href));
   return (
     <WorkContext value={{ me, todo: kept, recount: retry, ask }}>
+      {admin && <SupportNudge onChange={retry} />}
       <div className="flex min-h-dvh lg:gap-4 lg:pl-3">
         <aside className="no-print lens sticky top-3 h-[calc(100dvh-1.5rem)] w-58 shrink-0 rounded-[1.75rem] max-lg:hidden">
           <Lens bend={false} />
@@ -327,4 +329,17 @@ function Gate({ children }: { children: ReactNode }) {
       </Center>
     );
   return <Console me={account}>{children}</Console>;
+}
+
+/** Chỉ dựng cho admin: cuộc CSKH nào đổi (khách mới chờ nhân viên…) thì số trên menu cập nhật ngay. */
+function SupportNudge({ onChange }: { onChange: () => void }) {
+  const soon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLive((e) => {
+    if (e.type !== "thread" || soon.current) return;
+    soon.current = setTimeout(() => {
+      soon.current = null;
+      onChange();
+    }, 1000);
+  });
+  return null;
 }

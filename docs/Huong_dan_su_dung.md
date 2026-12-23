@@ -156,7 +156,7 @@ Kệ gợi ý nằm ở cuối trang chủ, trang sản phẩm, giỏ hàng, tra
 - **Nhắn cửa hàng:** bấm **Chat với shop** ở trang sản phẩm hoặc trang cửa hàng, hoặc **Nhắn shop** ở một đơn trong **Đơn mua**. Món hay đơn đó được gửi kèm tin đầu tiên để shop biết bạn hỏi gì. Người bán trả lời ở web người bán. Shop đã đọc thì dưới tin của bạn hiện **Đã xem**.
 - **Chăm sóc khách hàng:** trợ lý AI trả lời trước, dựa trên chính sách của sàn và các đơn gần đây của bạn. AI chỉ hướng dẫn, không tự hủy đơn hay hoàn tiền được.
 - **Gặp người thật:** bấm **Gặp nhân viên**, hoặc nhắn những câu như "gặp nhân viên", "khiếu nại", "lừa đảo", "bị trừ tiền". Cuộc trò chuyện chuyển sang nhân viên ngay, không qua AI. AI tự thấy không giúp được, hoặc AI đang lỗi, cũng chuyển cho nhân viên.
-- Tin mới hiện sau vài giây, không cần tải lại trang. Mỗi phút gửi được tối đa 12 tin.
+- Tin mới hiện ngay, không cần tải lại trang. Bên kia đang gõ thì hiện "đang soạn tin…". Mạng chập chờn hoặc máy chủ vừa thức dậy thì tin hiện chậm vài giây, rồi tự nhanh lại. Mỗi phút gửi được tối đa 12 tin.
 
 ## Bán hàng
 

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import Conversation, { ago, useThread, type Msg } from "@/components/Conversation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Conversation, { TYPING_LABEL, ago, useThread, type Msg } from "@/components/Conversation";
 import Icon from "@/components/Icon";
 import { useWork } from "@/components/Shell";
 import { toast } from "@/components/Toast";
 import { PageHead } from "@/components/Ui";
 import { api, formatVnd, SHOP_URL } from "@/lib/api";
+import { sendTyping, useLive, useLiveConnected } from "@/lib/live";
 
 type State = "cho_nguoi" | "nguoi" | "ai" | "dong";
 
@@ -106,8 +107,9 @@ export default function SupportPage() {
   const [error, setError] = useState("");
   const [at, setAt] = useState<number | null>(null);
   const [facts, setFacts] = useState<Facts | null>(null);
-  const thread = useThread(at, getThread);
+  const thread = useThread(at, getThread, 3000, "nhan_vien");
   const t = thread.meta;
+  const live = useLiveConnected();
 
   const reload = useCallback(() => {
     api.get<{ items: Row[]; dem: Partial<Record<State, number>> }>("/admin/support/threads", { trang_thai: tab }).then(
@@ -121,9 +123,19 @@ export default function SupportPage() {
 
   useEffect(() => {
     reload();
-    const timer = setInterval(() => document.visibilityState === "visible" && reload(), 8000);
+    const timer = setInterval(() => document.visibilityState === "visible" && reload(), live ? 60000 : 8000);
     return () => clearInterval(timer);
-  }, [reload]);
+  }, [reload, live]);
+
+  // Khách mới chờ, AI vừa trả lời, khách nhắn thêm: danh sách đổi ngay. Gom các tín hiệu sát nhau.
+  const soon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLive((e) => {
+    if (e.type !== "thread" || soon.current) return;
+    soon.current = setTimeout(() => {
+      soon.current = null;
+      reload();
+    }, 400);
+  });
 
   // Thông tin khách chỉ đi kèm lần tải đầu (after = 0): giữ lại khi đang hỏi tin mới.
   useEffect(() => {
@@ -268,7 +280,8 @@ export default function SupportPage() {
                     ours={["nhan_vien", "ai"]}
                     messages={thread.messages}
                     seenUpTo={t?.khach_doc_den}
-                    typing={t?.ai_dang_viet ? "Trợ lý AI đang trả lời…" : false}
+                    typing={t?.ai_dang_viet ? "Trợ lý AI đang trả lời…" : thread.typing ? TYPING_LABEL[thread.typing] : false}
+                    onTyping={() => at != null && sendTyping(at)}
                     links={{ product: (id) => `${SHOP_URL}/san-pham?id=${id}`, order: (id) => `/don-hang/chi-tiet?id=${id}` }}
                     onSend={async (text) => {
                       await api.post(`/admin/support/threads/${at}/messages`, { noi_dung: text });

@@ -264,7 +264,13 @@ def _reply_once(thread_id: int) -> Optional[int]:
             hand_off(conn, thread_id, why or "AI thấy cần người hỗ trợ", (reply + "\n\n" + HANDOFF_TEXT).strip() if reply and human else None)
         else:
             add_message(conn, thread_id, "ai", reply)
+    _notify(thread_id, thread[0]["khach_id"])
     return last["id"]
+
+
+def _notify(thread_id: int, khach_id: Any) -> None:
+    from backend.app.services import live   # nhập muộn: test chạy AI không cần kênh WebSocket
+    live.notify(thread_id, khach_id, None)
 
 
 def answer(thread_id: int) -> None:
@@ -276,6 +282,10 @@ def answer(thread_id: int) -> None:
         ).first()
     if not claimed:
         return
+    khach_id = None
+    with app_engine.connect() as conn:
+        khach_id = conn.execute(text("SELECT khach_id FROM app.hoi_thoai WHERE id = :t"), {"t": thread_id}).scalar()
+    _notify(thread_id, khach_id)   # báo "AI đang viết"
     try:
         for _ in range(3):
             done = _reply_once(thread_id)
@@ -291,3 +301,4 @@ def answer(thread_id: int) -> None:
     finally:
         with app_engine.begin() as conn:
             conn.execute(text("UPDATE app.hoi_thoai SET ai_dang_viet = false WHERE id = :t"), {"t": thread_id})
+        _notify(thread_id, khach_id)

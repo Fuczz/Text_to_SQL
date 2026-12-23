@@ -13,23 +13,28 @@ Cuộc không thuộc quyền trả 404 để không lộ là có tồn tại.
 """
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from typing import Annotated, Any, Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, StringConstraints
 from sqlalchemy import Connection, text
 
 from ai.types import UserContext
 from backend.app.api.manage import require_seller
 from backend.app.api.market import err, one, require_buyer, rows
-from backend.app.auth import require_admin
+from backend.app.auth import require_admin, user_from_token
+from backend.app.config import settings
 from backend.app.db import app_engine, quick
-from backend.app.services import support_ai
+from backend.app.services import live, support_ai
 
 buyer = APIRouter(prefix="/chat", tags=["chat"])
 seller = APIRouter(prefix="/seller/chat", tags=["chat"])
 admin = APIRouter(prefix="/admin/support", tags=["chat"])
+socket = APIRouter(tags=["chat"])
 
 PER_MINUTE = 12          # tin một người gửi được trong một phút, chặn gửi dồn
 CSKH_NAME = "Chăm sóc khách hàng Chợ Mây"
@@ -141,10 +146,12 @@ def _insert(conn: Connection, thread_id: int, who: str, author: str, body: Messa
     return new_id
 
 
-def _read(conn: Connection, thread_id: int, column: str, messages: list[dict[str, Any]]) -> None:
-    if messages:
+def _read(conn: Connection, t: dict[str, Any], column: str, messages: list[dict[str, Any]]) -> None:
+    """Đánh dấu đã xem. Có tin mới thì báo bên kia để hiện "Đã xem" và bớt số chưa đọc ở các tab khác."""
+    if messages and messages[-1]["id"] > t[column]:
         conn.execute(text(f"UPDATE app.hoi_thoai SET {column} = greatest({column}, :i) WHERE id = :t"),
-                     {"t": thread_id, "i": messages[-1]["id"]})
+                     {"t": t["id"], "i": messages[-1]["id"]})
+        live.notify(t["id"], t["khach_id"], t["cua_hang_id"])
 
 
 # ---------------------------------------------------------------- người mua
@@ -240,7 +247,7 @@ def my_thread(thread_id: int, after: int = Query(0, ge=0), user: UserContext = D
         _check_ready(conn)
         t = _my_thread(conn, user, thread_id)
         messages = _messages(conn, thread_id, after)
-        _read(conn, thread_id, "khach_doc_den", messages)
+        _read(conn, t, "khach_doc_den", messages)
         return {**_buyer_view(t), "tin_nhan": messages}
 
 
@@ -260,8 +267,9 @@ def send(thread_id: int, body: MessageIn, tasks: BackgroundTasks, user: UserCont
                 support_ai.hand_off(conn, thread_id, reason)
             else:
                 run_ai = True
+    live.notify(thread_id, user.user_id, t["cua_hang_id"])
     if run_ai:
-        tasks.add_task(support_ai.answer, thread_id)   # chạy sau khi trả lời trình duyệt; trình duyệt hỏi lại để lấy câu của AI
+        tasks.add_task(support_ai.answer, thread_id)   # chạy sau khi trả lời trình duyệt; AI viết xong thì báo qua WebSocket
     return {"id": new_id, "ai_dang_viet": run_ai}
 
 
@@ -273,7 +281,9 @@ def ask_human(thread_id: int, user: UserContext = Depends(require_buyer)) -> dic
         if t["loai"] != "cskh":
             raise err(status.HTTP_409_CONFLICT, "Cuộc trò chuyện với cửa hàng đã là người thật trả lời")
         support_ai.hand_off(conn, thread_id, "Khách bấm Gặp nhân viên")
-        return _buyer_view(_my_thread(conn, user, thread_id))
+        result = _buyer_view(_my_thread(conn, user, thread_id))
+    live.notify(thread_id, user.user_id, None)
+    return result
 
 
 # ---------------------------------------------------------------- người bán
@@ -328,7 +338,7 @@ def store_thread(thread_id: int, after: int = Query(0, ge=0), user: UserContext 
         t = _store_thread(conn, user, thread_id)
         who = one(conn, f"SELECT {CUSTOMER} FROM app.profiles p WHERE p.user_id = :u", u=t["khach_id"]) or {}
         messages = _messages(conn, thread_id, after)
-        _read(conn, thread_id, "ben_kia_doc_den", messages)
+        _read(conn, t, "ben_kia_doc_den", messages)
         return {"id": t["id"], "ten_khach": who.get("ten_khach"), "ma_kh": who.get("ma_kh"),
                 "khach_doc_den": t["khach_doc_den"], "tin_nhan": messages}
 
@@ -337,9 +347,11 @@ def store_thread(thread_id: int, after: int = Query(0, ge=0), user: UserContext 
 def store_send(thread_id: int, body: MessageIn, user: UserContext = Depends(require_seller)) -> dict:
     with app_engine.begin() as conn:
         _check_ready(conn)
-        _store_thread(conn, user, thread_id)
+        t = _store_thread(conn, user, thread_id)
         _too_fast(conn, user.user_id)
-        return {"id": _insert(conn, thread_id, "shop", user.user_id, body, store=user.cua_hang_id)}
+        new_id = _insert(conn, thread_id, "shop", user.user_id, body, store=user.cua_hang_id)
+    live.notify(thread_id, t["khach_id"], user.cua_hang_id)
+    return {"id": new_id}
 
 
 # ---------------------------------------------------------------- admin: chăm sóc khách hàng
@@ -386,7 +398,7 @@ def support_thread(thread_id: int, after: int = Query(0, ge=0), _: UserContext =
         _check_ready(conn)
         t = _support_thread(conn, thread_id)
         messages = _messages(conn, thread_id, after)
-        _read(conn, thread_id, "ben_kia_doc_den", messages)
+        _read(conn, t, "ben_kia_doc_den", messages)
         result = {"id": t["id"], "trang_thai": t["trang_thai"], "ly_do_chuyen": t["ly_do_chuyen"], "chuyen_luc": t["chuyen_luc"],
                   "ai_dang_viet": t["ai_dang_viet"], "khach_doc_den": t["khach_doc_den"], "tin_nhan": messages}
         if after == 0:   # lần mở đầu: kèm thông tin khách để nhân viên khỏi phải tra
@@ -398,23 +410,123 @@ def support_thread(thread_id: int, after: int = Query(0, ge=0), _: UserContext =
 def support_send(thread_id: int, body: MessageIn, me: UserContext = Depends(require_admin)) -> dict:
     with app_engine.begin() as conn:
         _check_ready(conn)
-        _support_thread(conn, thread_id, lock=True)
+        t = _support_thread(conn, thread_id, lock=True)
         _too_fast(conn, me.user_id)
         new_id = _insert(conn, thread_id, "nhan_vien", me.user_id, body)
         # Nhân viên trả lời là nhận cuộc này: AI thôi trả lời cho tới khi được trả lại.
         conn.execute(text("UPDATE app.hoi_thoai SET trang_thai = 'nguoi', nhan_vien_id = :u, chuyen_luc = coalesce(chuyen_luc, now())"
                           " WHERE id = :t"), {"t": thread_id, "u": me.user_id})
-        return {"id": new_id}
+    live.notify(thread_id, t["khach_id"], None)
+    return {"id": new_id}
 
 
 @admin.post("/threads/{thread_id}/state")
 def support_state(thread_id: int, body: StateIn, me: UserContext = Depends(require_admin)) -> dict:
     with app_engine.begin() as conn:
         _check_ready(conn)
-        _support_thread(conn, thread_id, lock=True)
+        t = _support_thread(conn, thread_id, lock=True)
         say = ("Nhân viên đã chuyển cuộc trò chuyện lại cho trợ lý AI. Bạn cần gì cứ nhắn nhé."
                if body.trang_thai == "ai" else "Nhân viên đã kết thúc phiên hỗ trợ. Bạn nhắn tiếp bất cứ lúc nào nhé.")
         conn.execute(text("UPDATE app.hoi_thoai SET trang_thai = :s, nhan_vien_id = NULL, ly_do_chuyen = NULL, chuyen_luc = NULL"
                           " WHERE id = :t"), {"t": thread_id, "s": body.trang_thai})
         support_ai.add_message(conn, thread_id, "he_thong", say, me.user_id)
-        return {"trang_thai": body.trang_thai}
+    live.notify(thread_id, t["khach_id"], None)
+    return {"trang_thai": body.trang_thai}
+
+
+# ---------------------------------------------------------------- WebSocket: báo tin tức thì
+
+SOCKET_LIFETIME = 50 * 60    # giây; hết thì đóng để trình duyệt nối lại bằng token mới (token Supabase sống 1 giờ)
+PING_EVERY = 25              # giây; giữ kết nối qua proxy hay cắt kết nối im lặng
+TYPING_GAP = 2.0             # giây giữa hai lần báo "đang soạn" của cùng một kết nối
+
+
+def _rooms_of(user: Any) -> list[str]:
+    rooms = []
+    if user.role in ("khach_hang", "nguoi_ban"):
+        rooms.append(f"user:{user.user_id}")
+    if user.role == "nguoi_ban" and user.cua_hang_id is not None:
+        rooms.append(f"store:{user.cua_hang_id}")
+    if user.role == "admin":
+        rooms.append("support")
+    return rooms
+
+
+def _typing_side(user: Any, thread_id: int) -> Optional[tuple[str, list[str]]]:
+    """Người này được báo "đang soạn" trong cuộc nào, với tư cách gì. Không thuộc quyền thì None."""
+    with quick(app_engine) as conn:
+        t = one(conn, "SELECT khach_id, cua_hang_id, loai FROM app.hoi_thoai WHERE id = :t", t=thread_id)
+    if t is None:
+        return None
+    rooms = live.rooms_of_thread(t["khach_id"], t["cua_hang_id"])
+    if str(t["khach_id"]) == user.user_id:
+        return "khach", rooms
+    if t["loai"] == "shop" and user.role == "nguoi_ban" and t["cua_hang_id"] == user.cua_hang_id:
+        return "shop", rooms
+    if t["loai"] == "cskh" and user.role == "admin":
+        return "nhan_vien", rooms
+    return None
+
+
+@socket.websocket("/ws")
+async def live_socket(ws: WebSocket) -> None:
+    """Trình duyệt nối vào rồi gửi {"type": "auth", "token": "<token Supabase>"} trong 10 giây đầu.
+    Token không đi trên địa chỉ (địa chỉ hay bị ghi vào nhật ký máy chủ)."""
+    origin = ws.headers.get("origin")
+    if origin and origin not in settings.cors_origin_list:
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    try:
+        first = await asyncio.wait_for(ws.receive_json(), timeout=10)
+        user = await run_in_threadpool(user_from_token, str(first.get("token", "")) if isinstance(first, dict) else "")
+    except (asyncio.TimeoutError, HTTPException, ValueError, WebSocketDisconnect, KeyError):
+        await ws.close(code=4401)
+        return
+
+    rooms = _rooms_of(user)
+    queue: asyncio.Queue = asyncio.Queue(maxsize=live.QUEUE_SIZE)
+    live.hub.join(rooms, queue)
+    allowed: dict[int, Optional[tuple[str, list[str]]]] = {}
+    last_typing = 0.0
+    ends = time.monotonic() + SOCKET_LIFETIME
+
+    async def pump() -> None:
+        while time.monotonic() < ends:
+            try:
+                event = await asyncio.wait_for(queue.get(), timeout=PING_EVERY)
+            except asyncio.TimeoutError:
+                event = {"type": "ping"}
+            await ws.send_json(event)
+
+    async def listen() -> None:
+        nonlocal last_typing
+        while True:
+            msg = await ws.receive_json()
+            if not isinstance(msg, dict) or msg.get("type") != "typing" or not isinstance(msg.get("id"), int):
+                continue
+            now = time.monotonic()
+            if now - last_typing < TYPING_GAP:
+                continue
+            last_typing = now
+            tid = msg["id"]
+            if tid not in allowed:
+                allowed[tid] = await run_in_threadpool(_typing_side, user, tid)
+            side = allowed[tid]
+            if side:
+                live.hub.publish(side[1], {"type": "typing", "id": tid, "tu": side[0]})
+
+    try:
+        await ws.send_json({"type": "ready"})
+        tasks = [asyncio.create_task(pump()), asyncio.create_task(listen())]
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for p in pending:
+            p.cancel()
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        live.hub.leave(rooms, queue)
+        try:
+            await ws.close()
+        except RuntimeError:
+            pass

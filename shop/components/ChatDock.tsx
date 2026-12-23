@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Conversation, { ago, useThread, type Attach } from "@/components/Conversation";
+import Conversation, { TYPING_LABEL, ago, useThread, type Attach } from "@/components/Conversation";
 import Icon from "@/components/Icon";
 import { useAccount } from "@/lib/account";
 import { askHuman, closeChat, getThread, getThreads, getUnread, openChat, sendMessage, startThread, takeTarget, useDock, type ThreadRow } from "@/lib/chat";
+import { sendTyping, useLive, useLiveConnected } from "@/lib/live";
 import { ShopError } from "@/lib/shop";
 
 const CSKH_ASK = ["Đơn của tôi đang ở đâu?", "Phí giao hàng tính thế nào?", "Cách trả hàng, hoàn tiền", "Làm sao dùng mã giảm giá?"];
@@ -92,8 +93,9 @@ function Panel() {
   const [attach, setAttach] = useState<Attach | null>(null);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
-  const thread = useThread(at, getThread);
+  const thread = useThread(at, getThread, 3000, "khach");
   const t = thread.meta;
+  const live = useLiveConnected();
 
   const reload = useCallback(() => {
     getThreads().then(
@@ -107,9 +109,19 @@ function Panel() {
 
   useEffect(() => {
     reload();
-    const timer = setInterval(() => document.visibilityState === "visible" && reload(), 10000);
+    const timer = setInterval(() => document.visibilityState === "visible" && reload(), live ? 60000 : 10000);
     return () => clearInterval(timer);
-  }, [reload]);
+  }, [reload, live]);
+
+  // Cuộc nào đổi thì tải lại danh sách (số chưa đọc, tin cuối). Gom các tín hiệu sát nhau thành một lần tải.
+  const soon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLive((e) => {
+    if (e.type !== "thread" || soon.current) return;
+    soon.current = setTimeout(() => {
+      soon.current = null;
+      reload();
+    }, 400);
+  });
 
   // Mở từ nút "Chat với shop", "Hỏi CSKH": tạo (hoặc tìm lại) cuộc trò chuyện rồi mở luôn.
   useEffect(() => {
@@ -158,7 +170,12 @@ function Panel() {
   }
 
   const row = items?.find((x) => x.id === at);
-  const typing = t?.loai === "cskh" && (t.ai_dang_viet || (sending && t.trang_thai === "ai")) ? "Trợ lý AI đang trả lời…" : false;
+  const typing =
+    t?.loai === "cskh" && (t.ai_dang_viet || (sending && t.trang_thai === "ai"))
+      ? "Trợ lý AI đang trả lời…"
+      : thread.typing
+        ? TYPING_LABEL[thread.typing]
+        : false;
 
   return (
     <div
@@ -235,6 +252,7 @@ function Panel() {
                   onClearAttach={() => setAttach(null)}
                   suggestions={t?.loai === "cskh" && thread.messages.length <= 2 ? CSKH_ASK : []}
                   placeholder={t?.loai === "cskh" ? "Hỏi trợ lý Chợ Mây…" : "Nhắn cho cửa hàng…"}
+                  onTyping={() => at != null && sendTyping(at)}
                 />
               )}
             </>
@@ -258,6 +276,7 @@ export default function ChatDock() {
   const path = usePathname();
   const [unread, setUnread] = useState(0);
   const [off, setOff] = useState(false);
+  const [nudge, setNudge] = useState(0);
   const handled = useRef(0);
 
   // Khách chưa đăng nhập bấm "Chat với shop": đưa sang đăng nhập rồi quay lại đúng trang.
@@ -285,21 +304,30 @@ export default function ChatDock() {
       stop = true;
       clearInterval(timer);
     };
-  }, [buyer, open]);
+  }, [buyer, open, nudge]);
 
   if (!buyer || off) return null;
   if (open) return <Panel />;
   return (
-    <button
-      onClick={() => openChat()}
-      className="btn btn-brand fixed right-4 bottom-20 z-40 gap-2 rounded-full! shadow-lg md:right-6 md:bottom-6"
-      aria-label={unread ? `Tin nhắn, ${unread} tin chưa đọc` : "Tin nhắn"}
-    >
-      <Icon name="chat" size={19} />
-      <span className="max-sm:hidden">Tin nhắn</span>
-      {unread > 0 && (
-        <span className="min-w-5 rounded-full bg-white px-1 text-center text-xs leading-5 font-bold text-brand">{unread > 99 ? "99+" : unread}</span>
-      )}
-    </button>
+    <>
+      <Nudge onThread={() => setNudge((n) => n + 1)} />
+      <button
+        onClick={() => openChat()}
+        className="btn btn-brand fixed right-4 bottom-20 z-40 gap-2 rounded-full! shadow-lg md:right-6 md:bottom-6"
+        aria-label={unread ? `Tin nhắn, ${unread} tin chưa đọc` : "Tin nhắn"}
+      >
+        <Icon name="chat" size={19} />
+        <span className="max-sm:hidden">Tin nhắn</span>
+        {unread > 0 && (
+          <span className="min-w-5 rounded-full bg-white px-1 text-center text-xs leading-5 font-bold text-brand">{unread > 99 ? "99+" : unread}</span>
+        )}
+      </button>
+    </>
   );
+}
+
+/** Chỉ dựng khi là người mua: nghe WebSocket để cập nhật số tin chưa đọc ngay. */
+function Nudge({ onThread }: { onThread: () => void }) {
+  useLive((e) => e.type === "thread" && onThread());
+  return null;
 }

@@ -186,3 +186,98 @@ def test_order_line_tells_ai_the_return_deadline():
     assert "còn trả hàng được tới hết ngày 04/12/2026" in support_ai._order_line(base, dt.date(2026, 12, 4))
     assert "ĐÃ QUÁ hạn trả hàng" in support_ai._order_line(base, dt.date(2026, 12, 5))
     assert "trả hàng" not in support_ai._order_line({**base, "trang_thai": "Đang giao", "ngay_giao_thuc_te": None}, dt.date(2026, 12, 1))
+
+
+# ---------------------------------------------------------------- WebSocket báo tin
+
+import asyncio  # noqa: E402
+
+from starlette.websockets import WebSocketDisconnect  # noqa: E402
+
+from backend.app.services import live  # noqa: E402
+from backend.tests.test_market import _fake_login  # noqa: E402
+
+
+@pytest.fixture()
+def ws_login(monkeypatch):
+    """Token giả = mã người dùng; token lạ thì từ chối như token Supabase hỏng."""
+    def fake(token, reading=False):
+        if not token.count("-") == 4:
+            raise chat.HTTPException(401, "Token không hợp lệ")
+        return _fake_login(token)
+    monkeypatch.setattr(chat, "user_from_token", fake)
+
+
+def _connect(client, who):
+    ws = client.websocket_connect("/ws", headers={"origin": "http://localhost:3000"})
+    s = ws.__enter__()
+    s.send_json({"type": "auth", "token": who["X-Test-User"]})
+    assert s.receive_json() == {"type": "ready"}
+    return ws, s
+
+
+def test_socket_refuses_bad_token_and_foreign_site(client, ws_login):
+    with client.websocket_connect("/ws", headers={"origin": "http://localhost:3000"}) as s:
+        s.send_json({"type": "auth", "token": "sai"})
+        with pytest.raises(WebSocketDisconnect) as e:
+            s.receive_json()
+        assert e.value.code == 4401
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws", headers={"origin": "https://trang-la.example"}) as s:
+            s.receive_json()
+
+
+def test_socket_tells_each_side_at_once(client, product, ai, ws_login):
+    me, seller = _signup(), _signup("nguoi_ban", 1)
+    t = client.post("/chat/threads", headers=me, json={"loai": "shop", "cua_hang_id": 1}).json()
+    ws_me, me_s = _connect(client, me)
+    ws_shop, shop_s = _connect(client, seller)
+    try:
+        _say(client, me, t["id"], "Shop ơi")
+        assert shop_s.receive_json() == {"type": "thread", "id": t["id"]}   # shop biết có tin
+        assert me_s.receive_json() == {"type": "thread", "id": t["id"]}     # tab khác của khách cũng biết
+        client.get(f"/seller/chat/threads/{t['id']}", headers=seller)       # shop mở ra đọc
+        assert me_s.receive_json() == {"type": "thread", "id": t["id"]}     # khách thấy "Đã xem"
+        shop_s.receive_json()
+
+        shop_s.send_json({"type": "typing", "id": t["id"]})
+        assert me_s.receive_json() == {"type": "typing", "id": t["id"], "tu": "shop"}
+        assert shop_s.receive_json()["tu"] == "shop"                          # cùng phòng, trình duyệt tự bỏ qua
+    finally:
+        ws_me.__exit__(None, None, None)
+        ws_shop.__exit__(None, None, None)
+    assert live.hub.listeners(f"user:{me['X-Test-User']}") == 0             # đóng là rời phòng
+
+
+def test_socket_typing_needs_access_and_ai_reply_is_pushed(client, ai, ws_login):
+    me, stranger, boss = _signup(), _signup(), _signup("admin")
+    t = _cskh(client, me)
+    ws_me, me_s = _connect(client, me)
+    ws_x, x_s = _connect(client, stranger)
+    ws_boss, boss_s = _connect(client, boss)
+    try:
+        x_s.send_json({"type": "typing", "id": t["id"]})      # người ngoài giả vờ đang gõ: không ai nhận
+        _say(client, me, t["id"], "Đơn của mình tới đâu rồi?")
+        seen = [me_s.receive_json() for _ in range(4)]       # tin mới, AI bắt đầu viết, AI trả lời, AI thôi viết
+        assert all(e == {"type": "thread", "id": t["id"]} for e in seen)
+        assert boss_s.receive_json() == {"type": "thread", "id": t["id"]}   # admin nghe các cuộc CSKH
+        assert _messages(client, me, t["id"])["tin_nhan"][-1]["nguoi_gui"] == "ai"
+    finally:
+        for w in (ws_me, ws_x, ws_boss):
+            w.__exit__(None, None, None)
+
+
+def test_hub_only_reaches_its_rooms():
+    async def run():
+        hub, a, b = live.Hub(), asyncio.Queue(), asyncio.Queue()
+        hub.join(["user:1"], a)
+        hub.join(["store:9"], b)
+        hub.publish(live.rooms_of_thread(1, None), {"type": "thread", "id": 5})
+        await asyncio.sleep(0)
+        assert a.get_nowait() == {"type": "thread", "id": 5} and b.empty()
+        hub.publish(live.rooms_of_thread(2, 9), {"type": "thread", "id": 6})
+        await asyncio.sleep(0)
+        assert b.get_nowait()["id"] == 6 and a.empty()
+        hub.leave(["user:1"], a)
+        assert hub.listeners("user:1") == 0
+    asyncio.run(run())

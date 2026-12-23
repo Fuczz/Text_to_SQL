@@ -17,6 +17,7 @@ import ReviewsTab from "@/components/seller/Reviews";
 import StoreTab from "@/components/seller/Store";
 import VouchersTab from "@/components/seller/Vouchers";
 import Workspace, { useSection, WorkBar } from "@/components/Workspace";
+import { useLive } from "@/lib/live";
 import { refreshAccount, useAccount } from "@/lib/account";
 import { ADMIN_URL, getSellerSummary, ROLE_LABEL, SHOP_URL, type Account } from "@/lib/shop";
 import { useKept, useLoad } from "@/lib/use-load";
@@ -40,6 +41,7 @@ function Seller({ a }: { a: Account }) {
     const timer = setInterval(() => document.visibilityState === "visible" && recountChat(), 30000);
     return () => clearInterval(timer);
   }, [recountChat]);
+  useLive((e) => e.type === "thread" && recountChat()); // khách vừa nhắn: số trên menu đổi ngay
   return (
     <>
       <Workspace

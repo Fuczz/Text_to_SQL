@@ -3,10 +3,12 @@
 /**
  * Khung một cuộc trò chuyện: danh sách tin, đính kèm món hoặc đơn, ô soạn tin.
  * Dùng chung ở Chợ Mây (người mua), web người bán và web admin: ba web chép cùng tệp này, chỉ khác `ours`.
- * Không có máy chủ đẩy tin: `useThread` hỏi lại vài giây một lần, chỉ lấy tin mới (`after`).
+ * Tin mới đến qua WebSocket (`lib/live.ts`): máy chủ báo cuộc nào vừa đổi, `useThread` tải phần mới (`after`).
+ * Mất kết nối thì `useThread` tự hỏi lại vài giây một lần như cũ.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Icon from "@/components/Icon";
+import { useLive, useLiveConnected } from "@/lib/live";
 
 export type Sender = "khach" | "shop" | "ai" | "nhan_vien" | "he_thong";
 
@@ -41,12 +43,26 @@ export function ago(iso: string): string {
 
 const LABEL: Partial<Record<Sender, string>> = { ai: "Trợ lý AI", nhan_vien: "Nhân viên CSKH", shop: "Cửa hàng", khach: "Khách" };
 
+/** Bên đang gõ, như máy chủ báo. */
+export type Typist = "khach" | "shop" | "nhan_vien";
+export const TYPING_LABEL: Record<Typist, string> = {
+  khach: "Khách đang soạn tin…",
+  shop: "Cửa hàng đang soạn tin…",
+  nhan_vien: "Nhân viên đang soạn tin…",
+};
+const TYPING_SHOWN = 5000;
+/** Còn nối WebSocket thì chỉ hỏi lại thưa để phòng sót tín hiệu. */
+const LIVE_EVERY = 30000;
+
 /**
- * Tải một cuộc trò chuyện rồi hỏi lại mỗi `every` ms khi trang đang hiện. Trả tin đã gộp và phần thông tin
- * mới nhất của cuộc (trạng thái, AI đang viết…).
+ * Tải một cuộc trò chuyện, rồi tải phần mới mỗi khi máy chủ báo cuộc này đổi. Mất kết nối thì hỏi lại mỗi
+ * `every` ms khi trang đang hiện. Trả tin đã gộp, phần thông tin mới nhất của cuộc (trạng thái, AI đang viết…)
+ * và bên kia có đang gõ không (`mine` là phía mình, để khỏi hiện chính mình đang gõ).
  */
-export function useThread<T extends { tin_nhan: Msg[] }>(id: number | null, load: (id: number, after: number) => Promise<T>, every = 3000) {
+export function useThread<T extends { tin_nhan: Msg[] }>(id: number | null, load: (id: number, after: number) => Promise<T>, every = 3000, mine?: Typist) {
   const [state, setState] = useState<{ id: number | null; meta?: Omit<T, "tin_nhan">; messages: Msg[]; error?: string }>({ id: null, messages: [] });
+  const [peer, setPeer] = useState<{ id: number; tu: Typist; n: number } | null>(null);
+  const live = useLiveConnected();
   const last = useRef(0);
   const busy = useRef(false);
   const loader = useRef(load);
@@ -76,12 +92,43 @@ export function useThread<T extends { tin_nhan: Msg[] }>(id: number | null, load
     last.current = 0;
     busy.current = false;
     void poll();
-    const timer = setInterval(() => document.visibilityState === "visible" && void poll(), every);
-    return () => clearInterval(timer);
-  }, [poll, every]);
+  }, [poll]);
+
+  useEffect(() => {
+    const visible = () => document.visibilityState === "visible";
+    const timer = setInterval(() => visible() && void poll(), live ? LIVE_EVERY : every);
+    // Tab ẩn thì không tải (tải là đánh dấu đã xem); hiện lại thì tải phần bỏ lỡ.
+    const back = () => visible() && void poll();
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [poll, every, live]);
+
+  useLive((e) => {
+    if (id == null || e.id !== id) return;
+    if (e.type === "thread") {
+      if (document.visibilityState === "visible") void poll();
+    } else if (e.tu !== mine) {
+      setPeer((p) => ({ id, tu: e.tu, n: (p?.n ?? 0) + 1 }));
+    }
+  });
+
+  useEffect(() => {
+    if (!peer) return;
+    const t = setTimeout(() => setPeer(null), TYPING_SHOWN);
+    return () => clearTimeout(t);
+  }, [peer]);
 
   const current = state.id === id ? state : { id, messages: [] as Msg[], meta: undefined, error: undefined };
-  return { ...current, refresh: poll };
+  // Tin của bên kia vừa tới thì thôi hiện "đang soạn".
+  const lastMsg = current.messages[current.messages.length - 1];
+  const typing =
+    peer && peer.id === id && !(lastMsg && lastMsg.nguoi_gui === peer.tu && Date.now() - new Date(lastMsg.created_at).getTime() < TYPING_SHOWN)
+      ? peer.tu
+      : null;
+  return { ...current, refresh: poll, typing };
 }
 
 function Attachment({ m, links }: { m: Attach; links: Links }) {
@@ -148,6 +195,7 @@ export default function Conversation({
   suggestions = [],
   closed,
   placeholder = "Nhập tin nhắn…",
+  onTyping,
 }: {
   /** người gửi nằm bên phải (phía mình) */
   ours: Sender[];
@@ -163,6 +211,8 @@ export default function Conversation({
   /** lý do không gửi được (ví dụ chưa chạy migration) */
   closed?: string;
   placeholder?: string;
+  /** gọi khi đang gõ, để báo bên kia (tự giãn cách ở lib/live) */
+  onTyping?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -318,7 +368,10 @@ export default function Conversation({
               rows={1}
               value={draft}
               maxLength={1000}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                if (e.target.value.trim()) onTyping?.();
+              }}
               onKeyDown={key}
               placeholder={placeholder}
               aria-label="Nội dung tin nhắn"

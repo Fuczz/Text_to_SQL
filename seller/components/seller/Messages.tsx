@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import Conversation, { ago, useThread, type Msg } from "@/components/Conversation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Conversation, { TYPING_LABEL, ago, useThread, type Msg } from "@/components/Conversation";
 import Icon from "@/components/Icon";
+import { sendTyping, useLive, useLiveConnected } from "@/lib/live";
 import { authed, SHOP_URL } from "@/lib/shop";
 
 interface Row {
@@ -33,12 +34,13 @@ const QUICK = [
   "Cảm ơn bạn đã ủng hộ shop!",
 ];
 
-/** Tin nhắn khách gửi tới cửa hàng. Không có máy chủ đẩy tin: danh sách hỏi lại 10 giây, cuộc đang mở 3 giây một lần. */
+/** Tin nhắn khách gửi tới cửa hàng. Tin mới đến qua WebSocket; mất kết nối thì danh sách hỏi lại 10 giây, cuộc đang mở 3 giây một lần. */
 export default function MessagesTab({ onRead }: { onRead: () => void }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState("");
   const [at, setAt] = useState<number | null>(null);
-  const thread = useThread(at, getThread);
+  const thread = useThread(at, getThread, 3000, "shop");
+  const live = useLiveConnected();
 
   const reload = useCallback(() => {
     getRows().then(
@@ -52,9 +54,18 @@ export default function MessagesTab({ onRead }: { onRead: () => void }) {
 
   useEffect(() => {
     reload();
-    const timer = setInterval(() => document.visibilityState === "visible" && reload(), 10000);
+    const timer = setInterval(() => document.visibilityState === "visible" && reload(), live ? 60000 : 10000);
     return () => clearInterval(timer);
-  }, [reload]);
+  }, [reload, live]);
+
+  const soon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLive((e) => {
+    if (e.type !== "thread" || soon.current) return;
+    soon.current = setTimeout(() => {
+      soon.current = null;
+      reload();
+    }, 400);
+  });
 
   useEffect(() => {
     if (thread.messages.length) onRead();
@@ -136,6 +147,8 @@ export default function MessagesTab({ onRead }: { onRead: () => void }) {
               ours={["shop"]}
               messages={thread.messages}
               seenUpTo={thread.meta?.khach_doc_den}
+              typing={thread.typing ? TYPING_LABEL[thread.typing] : false}
+              onTyping={() => sendTyping(at)}
               links={{ product: (id) => `${SHOP_URL}/san-pham?id=${id}`, order: () => "/?muc=don-hang", external: true }}
               onSend={async (text) => {
                 await send(at, text);
