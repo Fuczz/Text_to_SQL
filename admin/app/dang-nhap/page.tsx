@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import Lens from "@/components/Lens";
+import GoogleButton from "@/components/GoogleButton";
 import { Field, Notice } from "@/components/Ui";
 import { safeNext, useAccount } from "@/lib/account";
 import { SHOP_URL } from "@/lib/api";
@@ -59,6 +60,7 @@ export default function LoginPage() {
         <button disabled={busy} className="btn btn-brand w-full">
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
         </button>
+        <GoogleButton next={next} />
         <p className="text-muted">
           Chỉ dành cho admin và quản lý sàn. Mua hàng hoặc bán hàng thì vào{" "}
           <a href={SHOP_URL} className="text-brand underline underline-offset-2">

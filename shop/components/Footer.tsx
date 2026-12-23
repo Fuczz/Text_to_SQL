@@ -32,6 +32,9 @@ export default function Footer() {
             Đồ án Text-to-SQL. Tên, ảnh và mô tả sản phẩm là hàng có thật; giá chỉ để tham khảo. Cửa hàng, lịch sử đơn và đánh giá có sẵn là dữ liệu mô phỏng.
             Đặt hàng ở đây không mất tiền và không có hàng gửi về.
           </p>
+          <Link href="/chinh-sach-quyen-rieng-tu" className="mt-2 inline-block text-muted underline underline-offset-2 hover:text-brand">
+            Chính sách quyền riêng tư
+          </Link>
         </div>
         {COLS.map(([title, links]) => (
           <ul key={title} className="space-y-2">

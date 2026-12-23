@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import AuthShell from "@/components/AuthShell";
+import GoogleButton from "@/components/GoogleButton";
 import { Field, Notice } from "@/components/Form";
 import { safeNext } from "@/lib/account";
 import { getSupabase } from "@/lib/supabase";
@@ -77,6 +78,7 @@ function RegisterForm() {
       <button disabled={busy} className="btn btn-brand w-full">
         {busy ? "Đang tạo tài khoản…" : "Đăng ký"}
       </button>
+      <GoogleButton next={next} />
       <p className="text-center text-muted">
         Đã có tài khoản?{" "}
         <Link href={next === "/" ? "/dang-nhap" : `/dang-nhap?next=${encodeURIComponent(next)}`} className="font-semibold text-brand hover:underline">

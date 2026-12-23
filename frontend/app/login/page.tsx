@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import Glass from "@/components/Glass";
+import GoogleButton from "@/components/GoogleButton";
 import MotionToggle from "@/components/MotionToggle";
 import { USE_MOCK } from "@/lib/api";
 import { useBusyBackdrop } from "@/lib/motion";
@@ -19,9 +20,17 @@ export default function LoginPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (new URLSearchParams(location.search).get("reason") === "expired")
+    if (new URLSearchParams(location.search).get("reason") === "expired") {
       setNotice("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
-  }, []);
+      return;
+    }
+    if (USE_MOCK) return;
+    // Vừa quay về từ Google, hoặc đã đăng nhập từ trước. Chưa điền key Supabase thì cứ để form hiện như thường.
+    (async () => {
+      const { data } = await getSupabase().auth.getSession();
+      if (data.session) router.replace("/chat");
+    })().catch(() => undefined);
+  }, [router]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -96,6 +105,7 @@ export default function LoginPage() {
             {loading ? "Đang đăng nhập..." : "Đăng nhập"}
           </button>
         </form>
+        {!USE_MOCK && <GoogleButton />}
       </Glass>
     </main>
   );

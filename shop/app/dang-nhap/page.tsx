@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import AuthShell from "@/components/AuthShell";
+import GoogleButton from "@/components/GoogleButton";
 import { Field, Notice } from "@/components/Form";
-import { safeNext } from "@/lib/account";
+import { safeNext, useAccount } from "@/lib/account";
 import { getSupabase } from "@/lib/supabase";
 
 const MESSAGES: Record<string, string> = {
@@ -19,6 +20,11 @@ function LoginForm() {
   const next = safeNext(useSearchParams().get("next"));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { status } = useAccount();
+  // Vừa quay về từ Google, hoặc đã đăng nhập từ trước
+  useEffect(() => {
+    if (status === "ready" || status === "error") router.replace(next);
+  }, [status, next, router]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -51,6 +57,7 @@ function LoginForm() {
       <button disabled={busy} className="btn btn-brand w-full">
         {busy ? "Đang đăng nhập…" : "Đăng nhập"}
       </button>
+      <GoogleButton next={next} />
       <p className="text-center text-muted">
         Chưa có tài khoản?{" "}
         <Link href={next === "/" ? "/dang-ky" : `/dang-ky?next=${encodeURIComponent(next)}`} className="font-semibold text-brand hover:underline">

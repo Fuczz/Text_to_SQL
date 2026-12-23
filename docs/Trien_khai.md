@@ -45,6 +45,17 @@ Sau đó:
 2. GitHub → Settings → Secrets → Actions: tạo `BACKEND_URL` để workflow giữ Supabase không bị tạm dừng.
 3. Backend tạo trước khi có web người bán: Render → Environment, thêm `,https://ban-hang.<tên>.workers.dev` vào cuối `CORS_ORIGINS`. Thiếu bước này thì web người bán mở được nhưng không tải được dữ liệu.
 
+### Đăng nhập bằng Google (không bắt buộc)
+
+Nút **Tiếp tục với Google** tự hiện ở cả bốn web khi Supabase đã bật Google, không cần build lại.
+
+1. Google Cloud Console → Google Auth Platform: tạo OAuth client loại **Web application**, Authorized redirect URI là `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. Supabase → Authentication → URL Configuration → Redirect URLs: thêm từng web kèm `/**`, ví dụ `http://localhost:3001/**`.
+3. Supabase → Authentication → Sign In / Providers → Email: bật **Confirm email**. Tắt thì người khác đăng ký trước bằng email của bạn được, và Google sẽ nối vào đúng tài khoản họ biết mật khẩu.
+4. Cũng ở Providers → Google: bật lên, dán Client ID và Client Secret. Client Secret chỉ nằm ở đây, không đưa vào `.env` hay code.
+
+Tài khoản mới tạo qua Google là khách hàng. Email trùng tài khoản đã có thì vào đúng tài khoản cũ, giữ nguyên vai trò.
+
 ## 5. Kiểm tra trước khi đưa cho người khác dùng
 
 - Đăng nhập bằng cả bốn vai trò, mỗi vai trò hỏi một câu.
