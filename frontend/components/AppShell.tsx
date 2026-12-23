@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import Glass from "@/components/Glass";
 import MotionToggle from "@/components/MotionToggle";
-import { getMockRole, setMockRole, USE_MOCK } from "@/lib/api";
+import { getMockRole, setMockRole, USE_MOCK, SHOP_URL } from "@/lib/api";
 import { MOCK_ROLE_CHANGE, useSession } from "@/lib/session";
 import { ROLE_LABEL, type Me, type Role } from "@/lib/types";
 
@@ -29,7 +29,6 @@ export const NAV: NavItem[] = [
 ];
 
 /** Web cửa hàng Chợ Mây là ứng dụng riêng (thư mục shop/), mở ở tab mới. */
-const SHOP_URL = process.env.NEXT_PUBLIC_SHOP_URL ?? "http://localhost:3001";
 
 function roleText(me: Me) {
   if (me.role === "nguoi_ban" && me.cua_hang_id !== null) return `${ROLE_LABEL[me.role]} · cửa hàng ${me.cua_hang_id}`;

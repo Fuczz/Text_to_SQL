@@ -53,6 +53,11 @@ function LoginForm() {
       <Field label="Mật khẩu">
         <input name="password" type="password" required autoComplete="current-password" className="field" />
       </Field>
+      <p className="-mt-2 text-right text-sm">
+        <Link href="/quen-mat-khau" className="text-brand hover:underline">
+          Quên mật khẩu?
+        </Link>
+      </p>
       {error && <Notice kind="bad">{error}</Notice>}
       <button disabled={busy} className="btn btn-brand w-full">
         {busy ? "Đang đăng nhập…" : "Đăng nhập"}

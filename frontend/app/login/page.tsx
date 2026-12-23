@@ -6,7 +6,7 @@ import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import Glass from "@/components/Glass";
 import GoogleButton from "@/components/GoogleButton";
 import MotionToggle from "@/components/MotionToggle";
-import { USE_MOCK } from "@/lib/api";
+import { SHOP_URL, USE_MOCK } from "@/lib/api";
 import { useBusyBackdrop } from "@/lib/motion";
 import { getSupabase } from "@/lib/supabase";
 
@@ -105,6 +105,11 @@ export default function LoginPage() {
             {loading ? "Đang đăng nhập..." : "Đăng nhập"}
           </button>
         </form>
+        <p className="mt-4 text-center text-sm">
+          <a href={`${SHOP_URL}/quen-mat-khau`} className="text-muted underline underline-offset-2">
+            Quên mật khẩu?
+          </a>
+        </p>
         {!USE_MOCK && <GoogleButton />}
       </Glass>
     </main>

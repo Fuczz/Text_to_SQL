@@ -45,6 +45,13 @@ Sau đó:
 2. GitHub → Settings → Secrets → Actions: tạo `BACKEND_URL` để workflow giữ Supabase không bị tạm dừng.
 3. Backend tạo trước khi có web người bán: Render → Environment, thêm `,https://ban-hang.<tên>.workers.dev` vào cuối `CORS_ORIGINS`. Thiếu bước này thì web người bán mở được nhưng không tải được dữ liệu.
 
+### Thư quên mật khẩu và xác nhận email
+
+Trang quên mật khẩu nằm ở web Chợ Mây (`/quen-mat-khau`), ba web kia dẫn tới đó.
+
+1. Supabase → Authentication → URL Configuration → Redirect URLs phải có `https://cho-may.<tên>.workers.dev/**` và `http://localhost:3001/**`. Thiếu thì liên kết trong thư mở sai web.
+2. Supabase → Authentication → Emails → SMTP Settings: điền máy chủ thư riêng. Máy chủ thư mặc định của Supabase chỉ gửi cho thành viên của project và giới hạn vài thư mỗi giờ.
+
 ### Đăng nhập bằng Google (không bắt buộc)
 
 Nút **Tiếp tục với Google** tự hiện ở cả bốn web khi Supabase đã bật Google, không cần build lại.

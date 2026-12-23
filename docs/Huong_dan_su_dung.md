@@ -15,6 +15,8 @@ Một tài khoản dùng chung cho cả bốn web, nhưng phải đăng nhập �
 
 **Chưa có tài khoản?** Vào Chợ Mây, bấm **Đăng ký**. Tài khoản mới là khách hàng. Muốn bán hàng thì nộp đơn mở cửa hàng ([xem bên dưới](#mở-cửa-hàng)). Vai trò quản lý và admin do admin cấp.
 
+**Quên mật khẩu?** Bấm **Quên mật khẩu?** ở trang đăng nhập của web bất kỳ, nhập email, rồi mở liên kết trong thư để đặt mật khẩu mới. Mật khẩu mới dùng cho cả bốn web.
+
 Xem nhanh theo việc cần làm:
 
 - [Hỏi dữ liệu bằng tiếng Việt](#hỏi-dữ-liệu)

@@ -24,6 +24,7 @@ import type {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
+export const SHOP_URL = process.env.NEXT_PUBLIC_SHOP_URL ?? "http://localhost:3001";
 
 /** Trang Lịch sử đặt câu hỏi vào sessionStorage khi bấm "Hỏi lại" (không đưa câu hỏi lên URL). */
 export const CHAT_PREFILL_KEY = "chat-prefill";
