@@ -5,6 +5,7 @@ import AnswerCard from "@/components/AnswerCard";
 import Conversations from "@/components/Conversations";
 import Glass from "@/components/Glass";
 import { SMALL_BUTTON } from "@/components/Page";
+import { SuggestList, useQuestionSuggest } from "@/components/QuestionSuggest";
 import Thinking from "@/components/Thinking";
 import { ask, CHAT_PREFILL_KEY, dismissFrequent, getFavorites, openConversation, removeFavorite, type AskStep } from "@/lib/api";
 import { isFullMotion, useBusyBackdrop } from "@/lib/motion";
@@ -70,6 +71,7 @@ export default function ChatPage() {
   const latestRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mic = useDictation(setInput);
+  const suggest = useQuestionSuggest(input, setInput, !loading && !opening && !mic.listening);
 
   const startNew = useCallback(() => {
     conversation.current = undefined;
@@ -306,6 +308,16 @@ export default function ChatPage() {
         }}
         className="fixed inset-x-0 bottom-0 z-10 px-3 pb-4 sm:px-4 sm:pb-6"
       >
+        {suggest.shown && (
+          <SuggestList
+            items={suggest.items}
+            active={suggest.active}
+            onPick={(q) => {
+              suggest.pick(q);
+              inputRef.current?.focus();
+            }}
+          />
+        )}
         {mic.error && (
           <p role="alert" className="frost mx-auto mb-2 w-fit rounded-full px-4 py-2 text-sm text-danger">
             {mic.error}
@@ -316,6 +328,9 @@ export default function ChatPage() {
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onBlur={suggest.close}
+            {...suggest.inputProps}
+            autoComplete="off"
             aria-label="Câu hỏi"
             placeholder={mic.listening ? "Đang nghe, mời bạn nói..." : "Ví dụ: Danh mục nào có doanh thu cao nhất tháng này?"}
             className="well min-w-0 flex-1 rounded-full px-5 py-3"

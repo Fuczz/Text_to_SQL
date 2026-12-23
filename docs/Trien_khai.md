@@ -52,6 +52,14 @@ Sau đó:
 - Người bán hỏi doanh thu cửa hàng khác: không được ra số của cửa hàng đó.
 - Admin hỏi email khách hàng: phải bị che (`m***@...`).
 
+**Sáng hôm bảo vệ**, chạy kịch bản demo để chắc từng câu trình bày vẫn ra đúng (tốn khoảng 10 lượt gọi AI):
+
+```
+python scripts/kiem_tra_demo.py --mang https://<tên>.onrender.com https://tro-ly.<tên>.workers.dev https://cho-may.<tên>.workers.dev https://quan-tri.<tên>.workers.dev https://ban-hang.<tên>.workers.dev
+```
+
+Script kiểm tra backend và bốn web còn trả lời, rồi chạy 8 câu trong `data/demo_questions.json` theo đúng đường như trên web: AI viết SQL, Guard kiểm tra theo vai trò, CSDL chạy với RLS của vai trò đó. Các câu gồm biểu đồ theo tháng, top N, so sánh hai kỳ, người bán và khách hàng chỉ thấy số của mình, quản lý hỏi dữ liệu khách hàng phải chờ duyệt, câu đòi xóa dữ liệu bị từ chối. Câu nào báo HỎNG thì chạy lại riêng câu đó (`--cau d3`), vẫn hỏng thì đổi câu khác trong file. Chỉ muốn xem các dịch vụ còn sống thì dùng `--chi-mang`, không tốn lượt AI.
+
 ## Giới hạn cần biết
 
 - Web trên mạng dùng chung CSDL Supabase với bản ở máy: đặt hàng, sửa giá ở bản nào cũng là dữ liệu thật của cả hai.

@@ -8,6 +8,7 @@ import type {
   ChartHint,
   Conversation,
   Favorites,
+  Guide,
   HistoryItem,
   LogItem,
   Me,
@@ -17,6 +18,7 @@ import type {
   Role,
   SavedTurn,
   SemanticLayer,
+  Suggestion,
   WaitingExample,
 } from "@/lib/types";
 
@@ -182,6 +184,10 @@ export async function downloadResult(queryId: string, format: "csv" | "xlsx"): P
 }
 
 export const getFavorites = () => request<Favorites>("/favorites");
+export const getGuide = () => request<Guide>("/guide");
+/** POST để chữ đang gõ không nằm trên địa chỉ. signal: hủy lượt cũ khi người dùng gõ tiếp. */
+export const getSuggestions = (q: string, signal?: AbortSignal) =>
+  request<Suggestion[]>("/suggest", { method: "POST", body: JSON.stringify({ q }), signal });
 export const addFavorite = (question: string) => write("POST", "/favorites", { question });
 export const removeFavorite = (id: string) => write("DELETE", `/favorites/${id}`);
 

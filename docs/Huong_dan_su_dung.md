@@ -37,6 +37,11 @@ Bạn chỉ nhận được dữ liệu mình được phép xem:
 | Quản lý | Số tổng hợp toàn sàn; từng khách, từng đơn phải [xin duyệt](#xin-xem-dữ-liệu-nhạy-cảm) | Tỷ lệ hủy đơn từng tháng của năm 2026 |
 | Admin | Toàn bộ; tên, email, số điện thoại của khách vẫn bị che | Top 5 cửa hàng có doanh thu cao nhất năm 2026 |
 
+### Không biết hỏi gì?
+
+- Mục **Hỏi được gì** liệt kê các chủ đề bạn hỏi được với quyền của mình, mỗi chủ đề vài câu ví dụ. Bấm một câu để đưa vào ô hỏi đáp, sửa theo ý rồi hỏi. Cuối trang có cách hệ thống tính các chỉ số (doanh thu, tỷ lệ hủy…) và các từ quen thuộc hệ thống hiểu được ("giao trễ", "năm ngoái", "Sài Gòn"…).
+- Gõ từ hai chữ trở lên, ô câu hỏi hiện tối đa 6 gợi ý: câu bạn đã lưu, câu bạn từng hỏi, rồi câu mẫu. Dùng phím lên xuống để chọn, Enter hoặc Tab để đưa câu vào ô, Esc để đóng. Gợi ý không gọi AI nên không tốn lượt hỏi, và không bao giờ hiện câu của người khác.
+
 ### Hỏi sao cho đúng ý
 
 - **Nói rõ thời gian và thứ cần xem:** "Doanh thu theo danh mục trong năm 2026" tốt hơn "doanh thu thế nào".
@@ -101,6 +106,7 @@ Sau đó nhắn câu hỏi như trên web, hoặc dùng lệnh:
 
 | Lệnh | Tác dụng |
 | --- | --- |
+| `/vidu` | Xem vài câu ví dụ hợp với quyền của bạn, mỗi lần một khác; ba câu đầu thành nút bấm là hỏi ngay |
 | `/bang` | Xem nhanh các ô đã ghim |
 | `/moi` | Bắt đầu cuộc trò chuyện mới |
 | `/trogiup` | Xem cách dùng |

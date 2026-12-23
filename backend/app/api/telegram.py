@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import logging
+import random
 import secrets
 import threading
 import time
@@ -28,6 +29,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 
 from ai.types import UserContext
+from backend.app.api import guide
 from backend.app.api.routes import prepare_question
 from backend.app.auth import get_current_user, load_user
 from backend.app.config import settings
@@ -46,13 +48,14 @@ HELP = """Gõ câu hỏi bằng tiếng Việt, ví dụ:
 • Vì sao doanh thu tháng trước giảm?
 • Dự báo doanh thu 3 tháng tới
 
+/vidu xem vài câu ví dụ hợp với quyền của bạn
 /bang xem nhanh các ô đã ghim
 /sql xem câu SQL của câu trả lời vừa rồi
 /moi bắt đầu cuộc trò chuyện mới
 /huy ngắt kết nối với tài khoản
 
 Bật "Báo khi có số liệu bất thường" ở trang Bảng của tôi thì bot tự nhắn khi các ô đã ghim có số lạ."""
-COMMANDS = [("bang", "Xem nhanh các ô đã ghim"), ("sql", "Xem câu SQL của câu trả lời vừa rồi"), ("moi", "Bắt đầu cuộc trò chuyện mới"),
+COMMANDS = [("vidu", "Xem câu hỏi ví dụ"), ("bang", "Xem nhanh các ô đã ghim"), ("sql", "Xem câu SQL của câu trả lời vừa rồi"), ("moi", "Bắt đầu cuộc trò chuyện mới"),
             ("trogiup", "Cách dùng"), ("huy", "Ngắt kết nối tài khoản")]
 MAX_REPORT_PICTURES = 3
 
@@ -235,11 +238,26 @@ def _reply(chat: int, words: str) -> None:
         return send(chat, "Đã bắt đầu cuộc trò chuyện mới.")
     if command == "/bang":
         return send(chat, telegram_text.board(reports.collect(user)))
+    if command == "/vidu":
+        return _examples(chat, user)
     if command == "/sql":
         return send(chat, _last_sql(chat, user, link["conversation_id"]))
     if command:
         return send(chat, HELP)
     return _ask(chat, words, user, link["conversation_id"])
+
+
+EXAMPLES_SHOWN = 6
+
+
+def _examples(chat: int, user: UserContext) -> None:
+    """Vài câu mẫu hợp quyền, mỗi lần một khác; ba câu đầu thành nút bấm là hỏi ngay."""
+    found = [e["question"] for e in guide.examples_for(user) if not e["approval"]]   # câu cần duyệt không chạy qua Telegram
+    if not found:
+        return send(chat, HELP)
+    picked = random.sample(found, min(EXAMPLES_SHOWN, len(found)))
+    lines = "\n".join(f"• {escape(q)}" for q in picked)
+    send(chat, f"Bạn thử hỏi:\n{lines}\n\nGõ /vidu lần nữa để xem câu khác.", suggestions=picked[:3])
 
 
 def handle(update: dict[str, Any]) -> None:

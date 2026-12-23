@@ -18,6 +18,7 @@ interface NavItem {
 /** Menu theo vai trò. Ẩn menu chỉ để gọn giao diện; backend vẫn kiểm tra quyền ở từng API. */
 export const NAV: NavItem[] = [
   { href: "/chat", label: "Hỏi đáp" },
+  { href: "/guide", label: "Hỏi được gì" },
   { href: "/board", label: "Bảng của tôi" },
   { href: "/history", label: "Lịch sử" },
   { href: "/approvals", label: "Phê duyệt", roles: ["admin", "quan_ly"] },

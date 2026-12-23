@@ -129,7 +129,9 @@ def render_schema(allowed: Optional[list[str]], others: Optional[list[str]] = No
         lines.append("")
 
     if need_approval:
-        lines.append("BẢNG NHẠY CẢM, PHẢI CHỜ ADMIN DUYỆT (chỉ dùng khi các bảng ở trên thật sự không trả lời được):")
+        lines.append("BẢNG NHẠY CẢM, PHẢI CHỜ ADMIN DUYỆT (chỉ dùng khi các bảng ở trên thật sự không trả lời được). Cần tới các bảng"
+                     " này thì VẪN viết SQL với status \"ok\": hệ thống tự giữ câu SQL lại và gửi admin duyệt. Không trả về"
+                     " needs_clarification chỉ vì bảng phải chờ duyệt:")
         lines += [f"  - demo.{n}({', '.join((sl['tables'][n] or {}).get('columns') or {})})" for n in need_approval]
         lines.append("")
 

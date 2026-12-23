@@ -219,6 +219,18 @@ export interface SemanticLayer {
 
 // ----- backend/app/api/assistant.py -----
 
+export interface Guide {
+  role: Role;
+  topics: { id: string; title: string; about: string; approval: boolean; examples: { question: string; approval: boolean }[] }[];
+  metrics: { name: string; about: string }[];
+  glossary: { word: string; meaning: string | null }[];
+}
+
+export interface Suggestion {
+  question: string;
+  source: "saved" | "history" | "example";
+}
+
 export interface Favorites {
   saved: { id: string; question: string }[];
   frequent: { question: string; times: number }[];

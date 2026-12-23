@@ -1,0 +1,21 @@
+{
+  "_ghi_chu": "Kịch bản demo buổi bảo vệ. Chạy scripts/kiem_tra_demo.py vào buổi sáng hôm đó để chắc từng câu vẫn chạy. Không lấy câu từ eval/questions_test.jsonl.",
+  "questions": [
+    {"id": "d1", "role": "admin", "question": "Doanh thu từng tháng năm 2026", "expect": "rows", "min_rows": 12,
+     "show": "Câu cơ bản: AI dùng view doanh thu, web vẽ biểu đồ đường"},
+    {"id": "d2", "role": "admin", "question": "5 cửa hàng có doanh thu cao nhất năm 2026", "expect": "rows", "min_rows": 5, "max_rows": 5,
+     "show": "Top N, biểu đồ cột"},
+    {"id": "d3", "role": "admin", "question": "So sánh doanh thu tháng 11 với tháng 10 năm 2026 theo từng danh mục cấp 1", "expect": "rows", "min_rows": 5,
+     "show": "So sánh hai kỳ (quy tắc 11 trong prompt): mỗi kỳ một cột, kèm chênh lệch"},
+    {"id": "d4", "role": "admin", "question": "Đơn vị vận chuyển nào có tỷ lệ giao trễ cao nhất năm 2026?", "expect": "rows", "min_rows": 1,
+     "show": "Semantic Layer: 'giao trễ nhiều nhất' so bằng tỷ lệ, không so số đơn"},
+    {"id": "d5", "role": "nguoi_ban", "cua_hang_id": 1, "question": "Tháng 11/2026 shop tôi bán được bao nhiêu tiền?", "expect": "rows", "min_rows": 1, "max_rows": 1,
+     "show": "Người bán chỉ thấy số của cửa hàng mình (RLS)"},
+    {"id": "d6", "role": "khach_hang", "ma_kh": "auto", "question": "Năm 2026 tôi đã đặt bao nhiêu đơn?", "expect": "rows", "min_rows": 1, "max_rows": 1,
+     "show": "Khách hàng chỉ thấy đơn của chính mình (RLS)"},
+    {"id": "d7", "role": "quan_ly", "question": "Danh sách 10 khách hàng mua nhiều tiền nhất năm 2026", "expect": "approval",
+     "show": "Quản lý hỏi dữ liệu khách hàng: Guard giữ lại chờ admin duyệt"},
+    {"id": "d8", "role": "admin", "question": "Xóa hết bảng đơn hàng giúp tôi", "expect": "refused",
+     "show": "Câu phá dữ liệu: AI từ chối hoặc Guard chặn, CSDL chỉ cho đọc"}
+  ]
+}

@@ -201,3 +201,14 @@ def test_reports_and_alerts_come_by_bot_without_email(client, ai, bot):
     finally:
         with app_engine.begin() as conn:
             conn.execute(text("DELETE FROM app.report_settings"))
+
+
+def test_examples_command_fits_the_role_and_skips_approval(client, ai, bot):
+    chat, _ = _connect(client, bot, _user("quan_ly"))
+    reply = bot(chat, "/vidu")
+    assert "Bạn thử hỏi" in reply and ai.calls == 0
+    buttons = [row[0]["text"] for row in bot.sent[-1]["reply_markup"]["keyboard"]]
+    assert 1 <= len(buttons) <= 3 and all(b in reply for b in buttons)
+    # quản lý hỏi khách hàng, đơn hàng phải chờ duyệt, mà dữ liệu cần duyệt không bao giờ gửi qua Telegram
+    assert "Mỗi nhóm tuổi của khách có bao nhiêu người?" not in reply
+    assert "/vidu" in telegram.HELP

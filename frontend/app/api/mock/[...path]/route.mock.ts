@@ -146,6 +146,18 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
   if (path.startsWith("conversations/"))
     return NextResponse.json([{ id: "1", question: QUESTIONS[0][0], created_at: items(1, 1)[0].created_at, response: null }]);
   if (path === "admin/logs") return role === "admin" ? NextResponse.json(items(200, 14)) : adminOnly();
+  if (path === "guide")
+    return NextResponse.json({
+      role,
+      topics: [
+        { id: "doanh-thu", title: "Doanh thu", about: "Doanh thu theo tháng, theo cửa hàng, theo danh mục", approval: false,
+          examples: [{ question: QUESTIONS[0][0], approval: false }, { question: QUESTIONS[1][0], approval: false }] },
+        { id: "don-hang", title: "Đơn hàng", about: "Số đơn, đơn hủy và trả hàng", approval: role === "quan_ly",
+          examples: [{ question: QUESTIONS[4][0], approval: role === "quan_ly" }] },
+      ],
+      metrics: role === "khach_hang" ? [] : [{ name: "doanh_thu", about: "Tiền hàng trừ giảm giá của đơn đã giao" }],
+      glossary: [{ word: "giao trễ", meaning: "tre_han = true trong v_giao_hang" }, { word: "năm nay", meaning: "năm 2026" }],
+    });
   if (path === "favorites") return NextResponse.json({ saved: [], frequent: [{ question: QUESTIONS[0][0], times: 3 }] });
   if (path === "reports") return NextResponse.json({ weekly_day: null, alerts: false, hour: 7, last_error: null, email: null, ready: false });
   if (path === "reports/preview") return NextResponse.json({ subject: "Báo cáo tuần", html: "<p>Dữ liệu giả</p>" });
@@ -157,8 +169,17 @@ export async function GET(req: Request, ctx: { params: Promise<{ path: string[] 
   return NextResponse.json({ detail: "Không có API này" }, { status: 404 });
 }
 
-export async function POST(_req: Request, ctx: { params: Promise<{ path: string[] }> }) {
+export async function POST(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
   const path = (await ctx.params).path.join("/");
+  if (path === "suggest") {
+    const { q } = (await req.json()) as { q: string };
+    const typed = q.toLowerCase();
+    return NextResponse.json(
+      QUESTIONS.filter(([text, status]) => status === "ok" && text.toLowerCase().includes(typed))
+        .slice(0, 6)
+        .map(([question], i) => ({ question, source: i === 0 ? "history" : "example" })),
+    );
+  }
   if (["feedback", "favorites", "favorites/dismiss", "pins", "approvals"].includes(path)) return NextResponse.json({ status: "ok" }, { status: 201 });
   return NextResponse.json({ detail: "Không có API này" }, { status: 404 });
 }
