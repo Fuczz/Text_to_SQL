@@ -43,8 +43,10 @@ class LockIn(BaseModel):
 @router.get("/todo")
 def todo(_: UserContext = Depends(require_admin)) -> dict:
     """Việc đang chờ và sức khỏe trợ lý, cho trang Tổng quan."""
+    from backend.app.api.chat import waiting_count   # tránh import vòng
+
     with quick(app_engine) as conn:
-        return one(
+        return {"cskh_cho": waiting_count(conn)} | one(
             conn,
             f"""
             SELECT

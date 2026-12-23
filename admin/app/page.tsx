@@ -8,6 +8,7 @@ import { api, isoDay, num, percent, shortVnd, type Overview, type Todo } from "@
 import { useLoad } from "@/lib/use-load";
 
 const JOBS: { key: keyof Todo; label: string; href: string }[] = [
+  { key: "cskh_cho", label: "Khách đang chờ nhân viên chăm sóc", href: "/ho-tro" },
   { key: "qua_han", label: "Đơn chờ cửa hàng xác nhận quá 2 ngày", href: "/don-hang?qua_han=true" },
   { key: "tra_hang_cho", label: "Yêu cầu trả hàng chưa xử lý", href: "/tra-hang?trang_thai=Chờ xử lý" },
   { key: "cho_duyet", label: "Đơn mở cửa hàng chờ duyệt", href: "/duyet-cua-hang" },
@@ -30,7 +31,9 @@ function Jobs() {
             <li key={j.key}>
               <Link href={j.href} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 hover:bg-paper">
                 <span>{j.label}</span>
-                <span className={`min-w-8 text-right text-base font-semibold tabular-nums ${todo[j.key] ? "text-warn" : "text-muted"}`}>{num(todo[j.key])}</span>
+                <span className={`min-w-8 text-right text-base font-semibold tabular-nums ${todo[j.key] ? "text-warn" : "text-muted"}`}>
+                  {num(todo[j.key] ?? 0)}
+                </span>
               </Link>
             </li>
           ))}
@@ -104,10 +107,24 @@ export default function Home() {
                   <tbody>
                     {data.cua_hang.map((c) => (
                       <tr key={c.cua_hang_id}>
-                        <td>{admin ? <Link href={`/cua-hang?q=${encodeURIComponent(c.ten_cua_hang)}`} className="text-brand hover:underline">{c.ten_cua_hang}</Link> : c.ten_cua_hang}</td>
-                        <td data-label="Đơn" className="num">{num(c.so_don)}</td>
-                        <td data-label="Tỷ lệ hủy" className="num">{percent(c.so_don_huy, c.so_don)}</td>
-                        <td data-label="Doanh thu" className="num font-medium">{shortVnd(c.doanh_thu)}</td>
+                        <td>
+                          {admin ? (
+                            <Link href={`/cua-hang?q=${encodeURIComponent(c.ten_cua_hang)}`} className="text-brand hover:underline">
+                              {c.ten_cua_hang}
+                            </Link>
+                          ) : (
+                            c.ten_cua_hang
+                          )}
+                        </td>
+                        <td data-label="Đơn" className="num">
+                          {num(c.so_don)}
+                        </td>
+                        <td data-label="Tỷ lệ hủy" className="num">
+                          {percent(c.so_don_huy, c.so_don)}
+                        </td>
+                        <td data-label="Doanh thu" className="num font-medium">
+                          {shortVnd(c.doanh_thu)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

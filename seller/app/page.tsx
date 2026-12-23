@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Assistant from "@/components/Assistant";
 import Icon from "@/components/Icon";
 import { Failed } from "@/components/Basics";
 import { QUESTIONS, SECTIONS } from "@/components/seller/common";
 import CustomersTab from "@/components/seller/Customers";
+import MessagesTab, { getStoreUnread } from "@/components/seller/Messages";
 import Dashboard from "@/components/seller/Dashboard";
 import OrdersTab from "@/components/seller/Orders";
 import ProductsTab, { type Editing } from "@/components/seller/Products";
@@ -27,6 +28,18 @@ function Seller({ a }: { a: Account }) {
   const [asking, setAsking] = useState(false);
   const [question, setQuestion] = useState<{ text: string } | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
+  const [unread, setUnread] = useState(0);
+  const recountChat = useCallback(() => {
+    getStoreUnread().then(
+      (r) => setUnread(r.so),
+      () => setUnread(0), // máy chủ chưa có tin nhắn (chưa chạy migration 010): không hiện số
+    );
+  }, []);
+  useEffect(() => {
+    recountChat();
+    const timer = setInterval(() => document.visibilityState === "visible" && recountChat(), 30000);
+    return () => clearInterval(timer);
+  }, [recountChat]);
   return (
     <>
       <Workspace
@@ -46,6 +59,7 @@ function Seller({ a }: { a: Account }) {
         go={go}
         items={[
           { key: "tong-quan", label: "Tổng quan", icon: "home" },
+          { key: "tin-nhan", label: "Tin nhắn", icon: "chat", count: unread },
           { key: "don-hang", label: "Đơn hàng", icon: "truck", count: s?.cho_xac_nhan },
           { key: "tra-hang", label: "Trả hàng", icon: "undo", count: s?.tra_hang_cho },
           { key: "san-pham", label: "Sản phẩm", icon: "box" },
@@ -63,6 +77,7 @@ function Seller({ a }: { a: Account }) {
           )
         }
       >
+        {at === "tin-nhan" && <MessagesTab onRead={recountChat} />}
         {at === "don-hang" && <OrdersTab onChange={retry} />}
         {at === "tra-hang" && <ReturnsTab onChange={retry} />}
         {at === "san-pham" && <ProductsTab editing={editing} setEditing={setEditing} />}

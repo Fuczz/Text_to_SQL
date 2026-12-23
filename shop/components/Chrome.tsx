@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import ChatDock from "@/components/ChatDock";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import Icon from "@/components/Icon";
@@ -25,13 +26,23 @@ function Tabs({ path }: { path: string }) {
     ["/tai-khoan", "user", "Tôi"],
   ] as const;
   return (
-    <nav aria-label="Điều hướng nhanh" className="sticky bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] text-xs md:hidden">
+    <nav
+      aria-label="Điều hướng nhanh"
+      className="sticky bottom-0 z-20 grid grid-cols-5 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] text-xs md:hidden"
+    >
       {tabs.map(([href, icon, label]) => (
-        <Link key={href} href={href} aria-current={path === href ? "page" : undefined} className={`relative flex flex-col items-center gap-0.5 py-2 ${path === href ? "font-semibold text-brand" : "text-muted"}`}>
+        <Link
+          key={href}
+          href={href}
+          aria-current={path === href ? "page" : undefined}
+          className={`relative flex flex-col items-center gap-0.5 py-2 ${path === href ? "font-semibold text-brand" : "text-muted"}`}
+        >
           <Icon name={icon} size={21} />
           {label}
           {icon === "cart" && count > 0 && (
-            <span className="absolute top-1 left-1/2 ml-1.5 min-w-4.5 rounded-full bg-brand px-1 text-center text-[0.6875rem] leading-4.5 font-bold text-white">{count > 99 ? "99+" : count}</span>
+            <span className="absolute top-1 left-1/2 ml-1.5 min-w-4.5 rounded-full bg-brand px-1 text-center text-[0.6875rem] leading-4.5 font-bold text-white">
+              {count > 99 ? "99+" : count}
+            </span>
           )}
         </Link>
       ))}
@@ -48,6 +59,7 @@ export default function Chrome({ children }: { children: ReactNode }) {
       <main className="wrap flex-1 pt-4 pb-14">{children}</main>
       <Footer />
       {!under(path, OWN_BAR) && <Tabs path={path} />}
+      <ChatDock />
     </>
   );
 }

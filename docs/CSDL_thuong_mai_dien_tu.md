@@ -149,6 +149,7 @@ Chỉ thêm bảng và cột, không xóa hay đổi tên gì. Chạy lại nhi�
 | Xem hàng | `backend/app/api/shop.py` | `GET /shop/categories`, `/shop/products`, `/shop/products/{id}`, `/shop/stores/{id}`, `/shop/vouchers`, `/shop/malls`, `/shop/my-orders` |
 | Mua hàng | `backend/app/api/market.py` | `GET, PUT /shop/account`; `POST /shop/quote`, `/shop/orders`, `/shop/orders/{id}/cancel`, `/shop/orders/{id}/received`, `/shop/orders/{id}/return`, `/shop/reviews`, `/shop/seller-application`; `GET /shop/returns`, `/shop/config` |
 | Người mua | `backend/app/api/buyer.py` | `GET /shop/my-summary` (hạng, chi tiêu, thói quen, món mua lại); `GET /shop/recommendations` (khách, nhận `seen`, `liked`, `about`), `/shop/for-you` (đăng nhập, cộng thêm món đã mua). Cả hai nhận `seed`, `page`, `page_size` |
+| Tin nhắn | `backend/app/api/chat.py` | Khách: `GET, POST /chat/threads`, `GET /chat/threads/{id}?after=`, `POST /chat/threads/{id}/messages`, `/chat/threads/{id}/human`, `GET /chat/unread`. Người bán: `/seller/chat/threads`, `/seller/chat/threads/{id}`, `.../messages`, `/seller/chat/unread`. Admin: `GET /admin/support/threads?trang_thai=`, `/admin/support/threads/{id}`, `POST .../messages`, `.../state` |
 | Người bán | `backend/app/api/manage.py` | `GET /seller/summary`, `/seller/orders`, `/seller/products`; `POST /seller/orders/{id}`, `/seller/products`; `PUT /seller/products/{id}` |
 | Người bán, vận hành | `seller.py` | `/seller/orders/{id}`, `/seller/orders-confirm`, `/seller/returns`, `/seller/products-status`, `/seller/vouchers`, `/seller/reviews`, `/seller/customers`, `/seller/report`, `/seller/store` |
 | Quản lý | `manage.py`, `admin.py` | `GET /manage/overview`, `/admin/report` |
@@ -161,6 +162,8 @@ Phần dùng chung của người bán và admin (phân trang, mã giảm giá, 
 `GET /seller/summary` trả thêm `theo_ngay`, `ban_chay`, `can_nhap`, `doanh_thu_cung_ky`.
 
 Gợi ý không xếp theo mới nhất: mỗi món được chấm điểm theo độ hợp gu (loại hàng, thương hiệu, giá quen mua), độ bán chạy, số sao và mức giảm, rồi xếp ngẫu nhiên có trọng số theo `seed`. Web tạo `seed` mới mỗi lần mở trang nên thứ tự đổi, còn "Xem thêm" giữ `seed` để không lặp món. Bảng đánh giá ai cũng đọc được, nên các truy vấn về đánh giá của mình đều lọc theo `ma_kh`. Test: `backend/tests/test_buyer.py`.
+
+Tin nhắn (migration 010) nằm ở `app.hoi_thoai` và `app.tin_nhan`, chỉ backend đọc ghi. Cuộc CSKH đi qua các trạng thái `ai` → `cho_nguoi` → `nguoi` → `dong`. AI chăm sóc khách (`backend/app/services/support_ai.py`) chạy nền sau khi khách gửi tin, chỉ nhận chính sách sàn và tối đa 8 đơn gần nhất của chính khách đó (không có email, số điện thoại, địa chỉ), không có công cụ nào. Mỗi khách được AI trả lời tối đa 30 lần trong 24 giờ, quá thì chuyển nhân viên. Không có máy chủ đẩy tin: trình duyệt hỏi lại vài giây một lần. Test: `backend/tests/test_chat.py`.
 
 Dữ liệu công khai được nhớ tạm 5 phút trong backend và được xóa ngay khi có thao tác ghi. Quá 5 phút thì trả bản cũ và tải bản mới ở nền. Chạy lại `seed.py` thì khởi động lại backend.
 

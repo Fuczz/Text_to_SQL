@@ -3,6 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import Catalog from "@/components/Catalog";
+import ChatButton from "@/components/ChatButton";
+import Icon from "@/components/Icon";
 import Photo from "@/components/Photo";
 import { Failed, MallBadge } from "@/components/ProductCard";
 import { formatSold, getProducts, getStore } from "@/lib/shop";
@@ -47,6 +49,9 @@ export default function StorePage() {
               </p>
               {s.gioi_thieu && <p className="mt-2 leading-6 break-words">{s.gioi_thieu}</p>}
               {s.trang_thai === "Tạm nghỉ" && <p className="mt-2 font-semibold text-price">Cửa hàng đang tạm nghỉ, chưa nhận đơn mới.</p>}
+              <ChatButton target={{ store: id }} className="btn btn-brand mt-3">
+                <Icon name="chat" size={18} /> Chat với shop
+              </ChatButton>
             </div>
             <dl className="flex flex-wrap gap-x-9 gap-y-3">
               {facts.map(([k, v]) => (

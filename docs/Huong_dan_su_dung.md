@@ -149,6 +149,15 @@ Kệ gợi ý nằm ở cuối trang chủ, trang sản phẩm, giỏ hàng, tra
 - Mỗi lần vào trang, thứ tự được xáo lại, nên không lần nào giống lần nào. Món hợp gu hơn có nhiều khả năng đứng đầu hơn, nhưng không chắc chắn đứng đầu.
 - Không gợi ý lại món bạn đã mua, đã thích hoặc vừa xem. Một cửa hàng không chiếm quá 3 món trong một lượt.
 
+### Tin nhắn và chăm sóc khách hàng
+
+Đăng nhập rồi bấm nút **Tin nhắn** ở góc dưới bên phải. Các cuộc trò chuyện nằm ở cột trái.
+
+- **Nhắn cửa hàng:** bấm **Chat với shop** ở trang sản phẩm hoặc trang cửa hàng, hoặc **Nhắn shop** ở một đơn trong **Đơn mua**. Món hay đơn đó được gửi kèm tin đầu tiên để shop biết bạn hỏi gì. Người bán trả lời ở web người bán. Shop đã đọc thì dưới tin của bạn hiện **Đã xem**.
+- **Chăm sóc khách hàng:** trợ lý AI trả lời trước, dựa trên chính sách của sàn và các đơn gần đây của bạn. AI chỉ hướng dẫn, không tự hủy đơn hay hoàn tiền được.
+- **Gặp người thật:** bấm **Gặp nhân viên**, hoặc nhắn những câu như "gặp nhân viên", "khiếu nại", "lừa đảo", "bị trừ tiền". Cuộc trò chuyện chuyển sang nhân viên ngay, không qua AI. AI tự thấy không giúp được, hoặc AI đang lỗi, cũng chuyển cho nhân viên.
+- Tin mới hiện sau vài giây, không cần tải lại trang. Mỗi phút gửi được tối đa 12 tin.
+
 ## Bán hàng
 
 ### Mở cửa hàng
@@ -162,6 +171,7 @@ Kênh người bán là web riêng, mở từ **Kênh người bán** ở góc t
 | Mục | Việc làm ở đây |
 | --- | --- |
 | Tổng quan | Doanh thu tháng này, món bán chạy, món sắp hết |
+| Tin nhắn | Trả lời khách nhắn cho shop; số trên menu là tin chưa đọc |
 | Đơn hàng | Xác nhận và gửi hàng, báo đã giao, hủy đơn, in phiếu giao |
 | Trả hàng | Nhận lại hàng hoặc từ chối yêu cầu |
 | Sản phẩm | Thêm, sửa, nhân bản, cập nhật tồn kho, ngừng bán |
@@ -186,8 +196,18 @@ Trang **Tổng quan** liệt kê việc đang chờ: đơn quá hạn xác nhậ
 | Duyệt người bán mới, sửa cửa hàng | Duyệt mở shop, Cửa hàng |
 | Tạo mã giảm giá của sàn | Mã giảm giá |
 | Cấp vai trò, khóa hoặc mở khóa tài khoản | Tài khoản |
+| Trả lời khách cần người thật | Hỗ trợ khách hàng |
 | Xem ai đã sửa gì | Nhật ký thao tác |
 | Đổi phí giao, số câu hỏi AI mỗi người mỗi ngày | Cài đặt sàn |
+
+### Hỗ trợ khách hàng
+
+Mục **Hỗ trợ khách hàng** chỉ dành cho admin. Số trên menu là số khách đang chờ nhân viên, tự cập nhật mỗi phút.
+
+- **Chờ nhân viên:** khách bấm Gặp nhân viên, hoặc AI chuyển sang. Mỗi dòng ghi lý do chuyển và khách đã chờ bao lâu. Khách chờ lâu nhất đứng đầu.
+- Bấm vào một khách để xem cả cuộc trò chuyện (gồm phần AI đã trả lời) và các đơn gần đây của khách. Gửi tin đầu tiên là nhận cuộc đó, AI thôi trả lời.
+- **Trả lại cho AI:** xử lý xong mà khách có thể hỏi tiếp. **Kết thúc:** đóng phiên; khách nhắn lại thì AI tiếp nhận.
+- Admin không đọc được tin nhắn riêng giữa khách và cửa hàng.
 
 ### Quản lý trợ lý AI (trên web Trợ lý)
 

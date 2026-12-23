@@ -1,4 +1,4 @@
-export const SECTIONS = ["tong-quan", "don-hang", "tra-hang", "san-pham", "ma-giam-gia", "danh-gia", "khach-hang", "bao-cao", "cua-hang"] as const;
+export const SECTIONS = ["tong-quan", "tin-nhan", "don-hang", "tra-hang", "san-pham", "ma-giam-gia", "danh-gia", "khach-hang", "bao-cao", "cua-hang"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export const QUESTIONS = [

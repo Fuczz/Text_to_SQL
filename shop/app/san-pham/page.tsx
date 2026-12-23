@@ -8,6 +8,7 @@ import Icon from "@/components/Icon";
 import Photo from "@/components/Photo";
 import ProductCard, { DiscountTag, Failed, LikeButton, MallBadge, Price, Stars } from "@/components/ProductCard";
 import Quantity from "@/components/Quantity";
+import ChatButton from "@/components/ChatButton";
 import ForYou from "@/components/ForYou";
 import Shelf, { GRID, RecentlySeen } from "@/components/Shelf";
 import { toast } from "@/components/Toast";
@@ -38,8 +39,15 @@ function Gallery({ p }: { p: ProductDetail }) {
     </>
   );
   return (
-    <div className="min-w-0 self-start md:sticky md:top-32" onKeyDown={(e) => (e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" ? step(1) : undefined)}>
-      <button onClick={() => setBig(true)} aria-label="Phóng to ảnh" className="group relative block w-full cursor-zoom-in! overflow-hidden rounded-md border border-line">
+    <div
+      className="min-w-0 self-start md:sticky md:top-32"
+      onKeyDown={(e) => (e.key === "ArrowLeft" ? step(-1) : e.key === "ArrowRight" ? step(1) : undefined)}
+    >
+      <button
+        onClick={() => setBig(true)}
+        aria-label="Phóng to ảnh"
+        className="group relative block w-full cursor-zoom-in! overflow-hidden rounded-md border border-line"
+      >
         <Photo src={photos[at]} name={p.ten_san_pham} id={p.id} eager className="aspect-square w-full p-4" />
         <span className="absolute right-2.5 bottom-2.5 grid size-9 place-items-center rounded-full bg-white/90 text-muted group-hover:text-brand">
           <Icon name="zoom" size={18} />
@@ -118,14 +126,17 @@ function Description({ p }: { p: ProductDetail }) {
 function Buy({ p }: { p: ProductDetail }) {
   const router = useRouter();
   const [n, setN] = useState(1);
-  if (p.trang_thai_cua_hang !== "Hoạt động") return <p className="mt-6 rounded-md bg-paper px-4 py-3 font-semibold">Cửa hàng đang tạm nghỉ, chưa nhận đơn mới.</p>;
+  if (p.trang_thai_cua_hang !== "Hoạt động")
+    return <p className="mt-6 rounded-md bg-paper px-4 py-3 font-semibold">Cửa hàng đang tạm nghỉ, chưa nhận đơn mới.</p>;
   if (p.ton_kho <= 0 || p.trang_thai !== "Đang bán") return <p className="mt-6 rounded-md bg-paper px-4 py-3 font-semibold">Sản phẩm tạm hết hàng.</p>;
   return (
     <>
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <span className="w-24 text-muted">Số lượng</span>
         <Quantity value={n} max={Math.min(99, p.ton_kho)} onChange={setN} />
-        <span className={p.ton_kho < 10 ? "font-semibold text-price" : "text-muted"}>{p.ton_kho < 10 ? `Chỉ còn ${p.ton_kho} món` : `Còn ${NUM.format(p.ton_kho)} món`}</span>
+        <span className={p.ton_kho < 10 ? "font-semibold text-price" : "text-muted"}>
+          {p.ton_kho < 10 ? `Chỉ còn ${p.ton_kho} món` : `Còn ${NUM.format(p.ton_kho)} món`}
+        </span>
       </div>
       {/* Điện thoại: hai nút mua dính ở đáy màn hình. */}
       <div className="mt-6 flex gap-2.5 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:mt-0 max-md:border-t max-md:border-line max-md:bg-card max-md:p-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -206,7 +217,13 @@ function StoreCard({ p }: { p: ProductDetail }) {
           </div>
         ))}
       </dl>
-      <Link href={`/cua-hang?id=${p.cua_hang_id}`} className="btn mt-5 w-full">
+      <ChatButton
+        target={{ store: p.cua_hang_id, attach: { san_pham: { id: p.id, ten: p.ten_san_pham, gia: p.gia_niem_yet, anh: p.anh } } }}
+        className="btn btn-brand mt-5 w-full"
+      >
+        <Icon name="chat" size={18} /> Chat với shop
+      </ChatButton>
+      <Link href={`/cua-hang?id=${p.cua_hang_id}`} className="btn mt-2 w-full">
         Vào cửa hàng
       </Link>
     </section>
@@ -352,7 +369,11 @@ function Product({ id }: { id: number }) {
             <dt className="text-muted">Thời gian</dt>
             <dd>2 ngày nếu cùng tỉnh, 4 ngày nếu khác tỉnh, tính từ lúc cửa hàng gửi</dd>
             <dt className="text-muted">Phí giao</dt>
-            <dd>{p.gia_niem_yet >= ship.mien_phi_giao_tu ? "Miễn phí" : `Từ ${formatVnd(ship.phi_giao_cung_tinh)}, miễn phí khi mua từ ${formatVnd(ship.mien_phi_giao_tu)} cùng cửa hàng`}</dd>
+            <dd>
+              {p.gia_niem_yet >= ship.mien_phi_giao_tu
+                ? "Miễn phí"
+                : `Từ ${formatVnd(ship.phi_giao_cung_tinh)}, miễn phí khi mua từ ${formatVnd(ship.mien_phi_giao_tu)} cùng cửa hàng`}
+            </dd>
             {p.thuong_hieu && (
               <>
                 <dt className="text-muted">Thương hiệu</dt>

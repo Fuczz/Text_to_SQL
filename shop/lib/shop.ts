@@ -202,15 +202,15 @@ async function call<T>(path: string, { method = "GET", body, token }: Options = 
     throw new ShopError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.", 0);
   }
   const data = await res.json().catch(() => null);
-  if (method !== "GET" && path !== "/shop/quote") forget(); // hỏi giá không làm đổi dữ liệu
+  if (method !== "GET" && path !== "/shop/quote" && !path.startsWith("/chat")) forget(); // hỏi giá, nhắn tin không làm đổi dữ liệu hàng
   if (!res.ok) throw new ShopError(errorText(data?.detail, res.status), res.status);
   return data as T;
 }
 
-const get = <T,>(path: string) => call<T>(path);
+const get = <T>(path: string) => call<T>(path);
 
 /** Gọi API cần đăng nhập. */
-async function authed<T>(path: string, options: Options = {}): Promise<T> {
+export async function authed<T>(path: string, options: Options = {}): Promise<T> {
   const { data } = await getSupabase().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new ShopError("Bạn cần đăng nhập để tiếp tục.", 401);
@@ -289,8 +289,7 @@ export interface Account {
 }
 
 export const getAccount = () => authed<Account>("/shop/account");
-export const updateAccount = (body: { full_name: string; dia_chi: Address | null }) =>
-  authed<Account>("/shop/account", { method: "PUT", body });
+export const updateAccount = (body: { full_name: string; dia_chi: Address | null }) => authed<Account>("/shop/account", { method: "PUT", body });
 
 export interface CartRequest {
   items: { san_pham_id: number; so_luong: number }[];
@@ -314,10 +313,7 @@ export type Payment = (typeof PAYMENTS)[number];
 export const getQuote = (body: CartRequest & { tinh_thanh?: string }) =>
   authed<{ cua_hang: QuoteStore[]; tong: number }>("/shop/quote", { method: "POST", body });
 export const placeOrder = (body: CartRequest & { phuong_thuc: Payment; giao_toi: Address }) =>
-  authed<{ don_hang: { id: number; ma_don: string; ten_cua_hang: string; tong_thanh_toan: number }[]; tong: number }>(
-    "/shop/orders",
-    { method: "POST", body },
-  );
+  authed<{ don_hang: { id: number; ma_don: string; ten_cua_hang: string; tong_thanh_toan: number }[]; tong: number }>("/shop/orders", { method: "POST", body });
 export const getMyOrders = () => authed<Order[]>("/shop/my-orders");
 
 /** Số liệu mua sắm của chính mình (backend/app/api/buyer.py). Tiền là đơn đã giao, sau giảm giá. */
@@ -340,7 +336,16 @@ export interface MySummary {
   danh_muc: { id: number; ten_danh_muc: string; chi: number; so_mon: number }[];
   cua_hang: { id: number; ten_cua_hang: string; loai: string; so_don: number; chi: number }[];
   thuong_hieu: { thuong_hieu: string; so_mon: number }[];
-  mua_lai: { id: number; ten_san_pham: string; anh: string | null; gia_niem_yet: number; ton_kho: number; da_mua: number; lan_cuoi: string; gia_lan_truoc: number }[];
+  mua_lai: {
+    id: number;
+    ten_san_pham: string;
+    anh: string | null;
+    gia_niem_yet: number;
+    ton_kho: number;
+    da_mua: number;
+    lan_cuoi: string;
+    gia_lan_truoc: number;
+  }[];
   da_danh_gia: number;
   sao_tb_da_cho: number | null;
   cho_danh_gia: number;
@@ -372,12 +377,10 @@ export function getSuggestions(q: SuggestQuery, signedIn: boolean) {
   return signedIn ? authed<Paged<Suggested>>(path) : get<Paged<Suggested>>(path);
 }
 export const CANCEL_REASONS = ["Khách đổi ý", "Đặt nhầm sản phẩm", "Giao quá lâu", "Tìm được giá tốt hơn"];
-export const cancelOrder = (id: number, ly_do: string) =>
-  authed(`/shop/orders/${id}/cancel`, { method: "POST", body: { ly_do } });
+export const cancelOrder = (id: number, ly_do: string) => authed(`/shop/orders/${id}/cancel`, { method: "POST", body: { ly_do } });
 export const RETURN_REASONS = ["Hàng lỗi, hư hỏng", "Giao sai sản phẩm", "Thiếu hàng", "Không đúng mô tả"];
 export const RETURN_DAYS = 7; // cùng mức với backend/app/api/market.py
-export const askReturn = (id: number, ly_do: string, mo_ta: string) =>
-  authed(`/shop/orders/${id}/return`, { method: "POST", body: { ly_do, mo_ta } });
+export const askReturn = (id: number, ly_do: string, mo_ta: string) => authed(`/shop/orders/${id}/return`, { method: "POST", body: { ly_do, mo_ta } });
 export const getMyReturns = () => authed<(Omit<ReturnRequest, "id"> & { don_hang_id: number })[]>("/shop/returns");
 export const confirmReceived = (id: number) => authed(`/shop/orders/${id}/received`, { method: "POST" });
 export const sendReview = (body: { don_hang_id: number; san_pham_id: number; so_sao: number; noi_dung: string }) =>
@@ -447,10 +450,8 @@ export const SELLER_CANCEL_REASONS = ["Hết hàng", "Không liên hệ được
 export const getSellerSummary = () => authed<SellerSummary>("/seller/summary");
 export const getSellerOrders = (status: string, q: string, page: number) =>
   authed<Paged<SellerOrder>>(`/seller/orders?${new URLSearchParams({ page: String(page), q, ...(status && { trang_thai: status }) })}`);
-export const sellerOrderAction = (
-  id: number,
-  body: { hanh_dong: "xac_nhan" | "da_giao" | "huy"; don_vi_van_chuyen?: string; ly_do?: string },
-) => authed(`/seller/orders/${id}`, { method: "POST", body });
+export const sellerOrderAction = (id: number, body: { hanh_dong: "xac_nhan" | "da_giao" | "huy"; don_vi_van_chuyen?: string; ly_do?: string }) =>
+  authed(`/seller/orders/${id}`, { method: "POST", body });
 export type ProductFilter = "" | "dang_ban" | "sap_het" | "ngung_ban";
 export const getSellerProducts = (q: string, loc: ProductFilter, page: number) =>
   authed<Paged<SellerProduct>>(`/seller/products?${new URLSearchParams({ q, loc, page: String(page) })}`);
@@ -553,7 +554,11 @@ export interface StoreSettings {
   ly_do_khoa: string | null;
 }
 const qs = (p: Record<string, string | number | boolean>) =>
-  new URLSearchParams(Object.entries(p).filter(([, v]) => v !== "" && v !== false).map(([k, v]): [string, string] => [k, String(v)]));
+  new URLSearchParams(
+    Object.entries(p)
+      .filter(([, v]) => v !== "" && v !== false)
+      .map(([k, v]): [string, string] => [k, String(v)]),
+  );
 
 export const getSellerOrder = (id: number) => authed<OrderDetail>(`/seller/orders/${id}`);
 export const confirmOrders = (ids: number[], don_vi_van_chuyen: string) =>
@@ -578,8 +583,7 @@ export const saveStoreSettings = (body: { ten_cua_hang: string; tinh_thanh: stri
 
 const VND = new Intl.NumberFormat("vi-VN");
 export const formatVnd = (n: number) => `${VND.format(Math.round(n))}₫`;
-export const formatSold = (n: number) =>
-  n >= 1000 ? `${(n / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}k` : VND.format(n);
+export const formatSold = (n: number) => (n >= 1000 ? `${(n / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}k` : VND.format(n));
 /** Tiền gọn cho biểu đồ và ô số: 4,9 tỷ, 320 tr */
 export const shortVnd = (n: number) =>
   n >= 1e9
@@ -587,8 +591,7 @@ export const shortVnd = (n: number) =>
     : n >= 1e6
       ? `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`
       : formatVnd(n);
-export const discountPercent = (p: { gia_niem_yet: number; gia_goc: number | null }) =>
-  p.gia_goc ? Math.round((1 - p.gia_niem_yet / p.gia_goc) * 100) : 0;
+export const discountPercent = (p: { gia_niem_yet: number; gia_goc: number | null }) => (p.gia_goc ? Math.round((1 - p.gia_niem_yet / p.gia_goc) * 100) : 0);
 
 // ---------------------------------------------------------------- trợ lý hỏi số liệu (khớp backend/app/schemas.py)
 
@@ -606,7 +609,6 @@ export interface Answer {
   anomalies?: { text: string }[];
   suggestions?: string[];
 }
-export const askAssistant = (question: string, conversation_id?: string) =>
-  authed<Answer>("/ask", { method: "POST", body: { question, conversation_id } });
+export const askAssistant = (question: string, conversation_id?: string) => authed<Answer>("/ask", { method: "POST", body: { question, conversation_id } });
 export const sendAnswerFeedback = (query_id: string, rating: 1 | -1, comment?: string) =>
   authed("/feedback", { method: "POST", body: { query_id, rating, comment: comment || null } });

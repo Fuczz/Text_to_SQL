@@ -27,6 +27,7 @@ const NAV: { name: string; items: Item[] }[] = [
       { href: "/don-hang", label: "Đơn hàng", icon: "truck", count: "qua_han" },
       { href: "/tra-hang", label: "Trả hàng", icon: "undo", count: "tra_hang_cho" },
       { href: "/danh-gia", label: "Đánh giá", icon: "star" },
+      { href: "/ho-tro", label: "Hỗ trợ khách hàng", icon: "chat", count: "cskh_cho" },
     ],
   },
   {
@@ -142,11 +143,18 @@ function UserMenu({ me }: { me: Account }) {
       {open && (
         <div className="menu-pop pane absolute top-full right-0 z-40 mt-3 w-64 rounded-2xl py-2">
           <p className="truncate px-4 font-medium">{me.full_name || me.email}</p>
-          <p className="truncate px-4 pb-2 text-muted">{ROLE_LABEL[me.role]}, {me.email}</p>
+          <p className="truncate px-4 pb-2 text-muted">
+            {ROLE_LABEL[me.role]}, {me.email}
+          </p>
           <a href={SHOP_URL} target="_blank" rel="noreferrer" className="block border-t border-line px-4 py-2.5 hover:bg-paper">
             Mở trang mua sắm
           </a>
-          <button role="switch" aria-checked={full} onClick={() => setFullMotion(!full)} className="flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-paper">
+          <button
+            role="switch"
+            aria-checked={full}
+            onClick={() => setFullMotion(!full)}
+            className="flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-paper"
+          >
             Hiệu ứng chuyển động
             <span aria-hidden className={`flex h-5 w-9 rounded-full p-0.5 transition-colors ${full ? "bg-brand" : "bg-white/25"}`}>
               <span className={`size-4 rounded-full bg-white shadow transition-transform duration-300 ${full ? "translate-x-4" : ""}`} />
@@ -177,6 +185,12 @@ function Console({ me, children }: { me: Account; children: ReactNode }) {
     setAsking(true);
   };
   const { data: todo, retry } = useLoad(`todo${path}`, async () => (admin ? api.get<Todo>("/admin/todo") : undefined));
+  // Khách chờ nhân viên CSKH thì menu phải báo ngay, không đợi admin bấm sang trang khác.
+  useEffect(() => {
+    if (!admin) return;
+    const timer = setInterval(() => document.visibilityState === "visible" && retry(), 60000);
+    return () => clearInterval(timer);
+  }, [admin, retry]);
   const [kept, setKept] = useState<Todo>();
   if (todo && todo !== kept) setKept(todo);
 
@@ -225,7 +239,13 @@ function Console({ me, children }: { me: Account; children: ReactNode }) {
         </div>
       </div>
       {menu && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu quản trị" onKeyDown={(e) => e.key === "Escape" && setMenu(false)}>
+        <div
+          className="fixed inset-0 z-50 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu quản trị"
+          onKeyDown={(e) => e.key === "Escape" && setMenu(false)}
+        >
           <button aria-label="Đóng menu" onClick={() => setMenu(false)} className="absolute inset-0 bg-black/55 backdrop-blur-sm" />
           <div className="sheet pane relative h-full w-68 max-w-[85vw] overflow-y-auto rounded-r-3xl">
             <div className="flex items-center justify-between py-2 pr-2 pl-5 text-white">
@@ -281,7 +301,12 @@ function Gate({ children }: { children: ReactNode }) {
         </div>
       </Center>
     );
-  if (!account) return <Center><p className="text-muted">Đang tải…</p></Center>;
+  if (!account)
+    return (
+      <Center>
+        <p className="text-muted">Đang tải…</p>
+      </Center>
+    );
   if (account.role !== "admin" && account.role !== "quan_ly")
     return (
       <Center>

@@ -5,12 +5,24 @@ import { useState } from "react";
 import Dialog from "@/components/Dialog";
 import { Notice } from "@/components/Form";
 import Gate from "@/components/Gate";
+import ChatButton from "@/components/ChatButton";
 import Icon from "@/components/Icon";
 import Photo from "@/components/Photo";
 import { Failed, Price, Stars } from "@/components/ProductCard";
 import {
-  askReturn, CANCEL_REASONS, cancelOrder, confirmReceived, formatVnd, getMyOrders, getMyReturns, RETURN_DAYS, RETURN_REASONS, sendReview,
-  type Order, type OrderItem, type ReturnRequest,
+  askReturn,
+  CANCEL_REASONS,
+  cancelOrder,
+  confirmReceived,
+  formatVnd,
+  getMyOrders,
+  getMyReturns,
+  RETURN_DAYS,
+  RETURN_REASONS,
+  sendReview,
+  type Order,
+  type OrderItem,
+  type ReturnRequest,
 } from "@/lib/shop";
 import { useAction, useKept, useLoad } from "@/lib/use-load";
 
@@ -54,7 +66,8 @@ function CancelDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; o
 
 type MyReturn = Omit<ReturnRequest, "id">;
 /** Còn trong hạn trả hàng: tính theo ngày, nên đúng ngày cuối vẫn gửi được. */
-const canReturn = (o: Order) => !!o.ngay_giao_thuc_te && Date.now() - new Date(`${o.ngay_giao_thuc_te.slice(0, 10)}T00:00:00+07:00`).getTime() < (RETURN_DAYS + 1) * 864e5;
+const canReturn = (o: Order) =>
+  !!o.ngay_giao_thuc_te && Date.now() - new Date(`${o.ngay_giao_thuc_te.slice(0, 10)}T00:00:00+07:00`).getTime() < (RETURN_DAYS + 1) * 864e5;
 
 function ReturnDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState(RETURN_REASONS[0]);
@@ -69,7 +82,9 @@ function ReturnDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; o
         }}
       >
         <fieldset className="space-y-1">
-          <legend className="mb-2 text-muted">Đơn {o.ma_don} gặp vấn đề gì? Cửa hàng nhận lại toàn bộ đơn và hoàn {formatVnd(o.tong_thanh_toan)}.</legend>
+          <legend className="mb-2 text-muted">
+            Đơn {o.ma_don} gặp vấn đề gì? Cửa hàng nhận lại toàn bộ đơn và hoàn {formatVnd(o.tong_thanh_toan)}.
+          </legend>
           {RETURN_REASONS.map((r) => (
             <label key={r} className="flex min-h-10 cursor-pointer items-center gap-2.5">
               <input type="radio" name="reason" checked={reason === r} onChange={() => setReason(r)} className="accent-brand" /> {r}
@@ -154,6 +169,7 @@ function OrderCard({ o, ret, reload }: { o: Order; ret?: MyReturn; reload: () =>
   };
   const { busy, error, run } = useAction(reload);
   const ship = shipping(o);
+  const attach = { don_hang: { id: o.id, ma_don: o.ma_don, trang_thai: o.trang_thai, tong: o.tong_thanh_toan } };
   return (
     <article className="card">
       <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
@@ -180,7 +196,10 @@ function OrderCard({ o, ret, reload }: { o: Order; ret?: MyReturn; reload: () =>
                 <Stars value={i.so_sao} size={14} />
               ) : (
                 o.trang_thai === "Đã giao" && (
-                  <button onClick={() => setOpen(i)} className="mt-1 rounded-sm border border-brand px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-soft">
+                  <button
+                    onClick={() => setOpen(i)}
+                    className="mt-1 rounded-sm border border-brand px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-soft"
+                  >
                     Đánh giá
                   </button>
                 )
@@ -197,6 +216,14 @@ function OrderCard({ o, ret, reload }: { o: Order; ret?: MyReturn; reload: () =>
           </p>
           <p>Thanh toán: {o.phuong_thuc_thanh_toan === "COD" ? "khi nhận hàng" : o.phuong_thuc_thanh_toan}</p>
           {ship && <p>{ship}</p>}
+          <p className="mt-1 flex flex-wrap gap-x-4">
+            <ChatButton target={{ store: o.cua_hang_id, attach }} className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
+              <Icon name="chat" size={15} /> Nhắn shop
+            </ChatButton>
+            <ChatButton target={{ cskh: true, attach }} className="inline-flex items-center gap-1 font-medium text-brand hover:underline">
+              <Icon name="spark" size={15} /> Hỏi chăm sóc khách hàng
+            </ChatButton>
+          </p>
         </div>
         <div className="ml-auto text-right">
           <p className="text-xs text-muted">

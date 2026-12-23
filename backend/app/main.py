@@ -21,6 +21,7 @@ from ai import llm_gateway
 from backend.app.api.admin import router as admin_router
 from backend.app.api.assistant import router as assistant_router
 from backend.app.api.buyer import router as buyer_router
+from backend.app.api import chat
 from backend.app.api.conversations import router as conversations_router
 from backend.app.api.manage import router as manage_router
 from backend.app.api.market import router as market_router
@@ -85,3 +86,6 @@ app.include_router(manage_router)
 app.include_router(seller_router)
 app.include_router(admin_router)
 app.include_router(telegram.router)
+app.include_router(chat.buyer)
+app.include_router(chat.seller)
+app.include_router(chat.admin)

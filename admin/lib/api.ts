@@ -15,10 +15,23 @@ export class ApiError extends Error {
 }
 
 const FIELD_NAME: Record<string, string> = {
-  ly_do: "Lý do", ma_code: "Mã (4 đến 20 chữ in hoa không dấu, số hoặc gạch nối)", gia_tri: "Mức giảm", giam_toi_da: "Giảm tối đa",
-  don_toi_thieu: "Đơn tối thiểu", ngay_bat_dau: "Ngày bắt đầu", ngay_ket_thuc: "Ngày kết thúc", so_luot_toi_da: "Số lượt",
-  ten_danh_muc: "Tên danh mục", ten_cua_hang: "Tên cửa hàng", tinh_thanh: "Tỉnh, thành", mien_phi_giao_tu: "Mức miễn phí giao",
-  phi_giao_cung_tinh: "Phí cùng tỉnh", phi_giao_khac_tinh: "Phí khác tỉnh", cau_hoi_moi_ngay: "Số câu hỏi", tu: "Từ ngày", den: "Đến ngày",
+  ly_do: "Lý do",
+  ma_code: "Mã (4 đến 20 chữ in hoa không dấu, số hoặc gạch nối)",
+  gia_tri: "Mức giảm",
+  giam_toi_da: "Giảm tối đa",
+  don_toi_thieu: "Đơn tối thiểu",
+  ngay_bat_dau: "Ngày bắt đầu",
+  ngay_ket_thuc: "Ngày kết thúc",
+  so_luot_toi_da: "Số lượt",
+  ten_danh_muc: "Tên danh mục",
+  ten_cua_hang: "Tên cửa hàng",
+  tinh_thanh: "Tỉnh, thành",
+  mien_phi_giao_tu: "Mức miễn phí giao",
+  phi_giao_cung_tinh: "Phí cùng tỉnh",
+  phi_giao_khac_tinh: "Phí khác tỉnh",
+  cau_hoi_moi_ngay: "Số câu hỏi",
+  tu: "Từ ngày",
+  den: "Đến ngày",
 };
 
 /** FastAPI trả lỗi dạng chuỗi (do mình viết) hoặc danh sách lỗi từng trường (422). */
@@ -59,9 +72,9 @@ export function query(params: Params): string {
 }
 
 export const api = {
-  get: <T,>(path: string, params: Params = {}) => call<T>("GET", path + query(params)),
-  post: <T = unknown,>(path: string, body: unknown) => call<T>("POST", path, body),
-  put: <T = unknown,>(path: string, body: unknown) => call<T>("PUT", path, body),
+  get: <T>(path: string, params: Params = {}) => call<T>("GET", path + query(params)),
+  post: <T = unknown>(path: string, body: unknown) => call<T>("POST", path, body),
+  put: <T = unknown>(path: string, body: unknown) => call<T>("PUT", path, body),
   del: (path: string) => call("DELETE", path),
 };
 
@@ -109,6 +122,8 @@ export interface Todo {
   danh_gia_xau: number;
   cau_hoi_24h: number;
   cau_loi_24h: number;
+  /** cuộc chăm sóc khách hàng đang chờ nhân viên; backend cũ không có */
+  cskh_cho?: number;
 }
 
 export interface Overview {
@@ -306,8 +321,20 @@ export interface Settings {
 
 export interface AiOverview {
   tong: {
-    so_cau: number; ok: number; loi: number; chan: number; hoi_lai: number; tre_giua: number | null; tre_95: number | null;
-    tokens: number; chi_phi: number; tu_bo_nho: number; chua_co_gia: number; dung: number; sai: number; so_nguoi: number;
+    so_cau: number;
+    ok: number;
+    loi: number;
+    chan: number;
+    hoi_lai: number;
+    tre_giua: number | null;
+    tre_95: number | null;
+    tokens: number;
+    chi_phi: number;
+    tu_bo_nho: number;
+    chua_co_gia: number;
+    dung: number;
+    sai: number;
+    so_nguoi: number;
   };
   theo_ngay: { moc: string; so_cau: number; loi: number }[];
   theo_vai_tro: { ten: Role; so_cau: number }[];
@@ -355,8 +382,7 @@ export interface Answer {
   suggestions?: string[];
 }
 export const askAssistant = (question: string, conversation_id?: string) => api.post<Answer>("/ask", { question, conversation_id });
-export const sendAnswerFeedback = (query_id: string, rating: 1 | -1, comment?: string) =>
-  api.post("/feedback", { query_id, rating, comment: comment || null });
+export const sendAnswerFeedback = (query_id: string, rating: 1 | -1, comment?: string) => api.post("/feedback", { query_id, rating, comment: comment || null });
 
 // ---------------------------------------------------------------- định dạng
 
@@ -370,8 +396,7 @@ export const shortVnd = (n: number) =>
     : n >= 1e6
       ? `${(n / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`
       : formatVnd(n);
-export const percent = (part: number, whole: number) =>
-  `${(whole ? (part / whole) * 100 : 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
+export const percent = (part: number, whole: number) => `${(whole ? (part / whole) * 100 : 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 
 const ZONE = "Asia/Ho_Chi_Minh";
 const DAY = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: ZONE });
